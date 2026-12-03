@@ -19,10 +19,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 0.4 Add sample profile screenshots to `fixtures/` (user supplies) + a `<name>.expected.json` per image with the true values
 
 ## Phase 1 — Raw OCR (prove it can read the screen)
-- [ ] 1.1 File picker on the page; show the selected screenshot
-- [ ] 1.2 Run Tesseract.js on it; dump raw recognized text to the page
-- [ ] 1.3 Also dump words with bounding boxes (debug view, boxes drawn over the image)
-- [ ] 1.4 Try grayscale/threshold/scale preprocessing on a canvas; keep whichever reads the fixtures best
+- [x] 1.1 File picker on the page; show the selected screenshot
+- [x] 1.2 Run Tesseract.js on it; dump raw recognized text to the page
+- [x] 1.3 Also dump words with bounding boxes (debug view, boxes drawn over the image)
+- [x] 1.4 Try grayscale/threshold/scale preprocessing on a canvas; keep whichever reads the fixtures best
 
 ## Phase 2 — Field extraction (pure, tested)
 - [ ] 2.1 `parseNumber()` / `parseDistance()` / `parseDate()` helpers + unit tests ("1,234,567", "12,345.6 km", date formats)
