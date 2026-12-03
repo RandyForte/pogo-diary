@@ -1,0 +1,75 @@
+# PoGo Diary — Roadmap
+
+Local-only web app: upload Pokémon GO profile screenshots → OCR in the browser → personal
+stats diary (lifetime per-day averages, change between uploads, charts). No backend; data stays on the device.
+
+**Stack:** Vite + TypeScript · Tesseract.js (OCR) · uPlot (charts) · IndexedDB (idb-keyval) · Vitest · GitHub Pages
+
+**How to use this file:** do one step at a time. Each step should end with something you can
+run or see. Check it off, add a short note if useful, then move on.
+
+Legend: `[ ]` todo · `[~]` in progress · `[x]` done
+
+---
+
+## Phase 0 — Setup
+- [ ] 0.1 `git init`, `.gitignore`, short README with the idea + "unofficial fan tool" disclaimer
+- [ ] 0.2 Scaffold Vite + TypeScript app; `npm run dev` shows a "PoGo Diary" page
+- [ ] 0.3 Add Vitest with one trivial passing test (`npm test`)
+- [ ] 0.4 Add sample profile screenshots to `fixtures/` (user supplies) + a `<name>.expected.json` per image with the true values
+
+## Phase 1 — Raw OCR (prove it can read the screen)
+- [ ] 1.1 File picker on the page; show the selected screenshot
+- [ ] 1.2 Run Tesseract.js on it; dump raw recognized text to the page
+- [ ] 1.3 Also dump words with bounding boxes (debug view, boxes drawn over the image)
+- [ ] 1.4 Try grayscale/threshold/scale preprocessing on a canvas; keep whichever reads the fixtures best
+
+## Phase 2 — Field extraction (pure, tested)
+- [ ] 2.1 `parseNumber()` / `parseDistance()` / `parseDate()` helpers + unit tests ("1,234,567", "12,345.6 km", date formats)
+- [ ] 2.2 `extractFields(words)`: fuzzy-find each label, take the nearest value → typed object
+- [ ] 2.3 Fixture test: OCR output of each fixture → matches `expected.json` (save OCR output as JSON so tests don't run Tesseract)
+- [ ] 2.4 Extract trainer name + level
+- [ ] 2.5 Wire it in: page shows parsed fields instead of raw text
+
+## Phase 3 — Confirm & save
+- [ ] 3.1 Confirm form: parsed values in editable inputs next to the screenshot, plus a "captured on" date (defaults to today)
+- [ ] 3.2 Save confirmed snapshot to IndexedDB; list saved snapshots below
+- [ ] 3.3 Edit / delete a saved snapshot
+- [ ] 3.4 Group snapshots by trainer name (supports alt accounts)
+- [ ] 3.5 Sanity warnings: total went down, start date changed, implausible rate (warn, don't block)
+
+## Phase 4 — Stats (pure, tested)
+- [ ] 4.1 Lifetime per-day rates (total ÷ days since start date) + tests
+- [ ] 4.2 Interval deltas between consecutive snapshots (delta, per-day, × lifetime avg) + tests
+- [ ] 4.3 Best / worst interval per metric + tests
+- [ ] 4.4 XP pace → estimated days to next level (level XP table) + tests
+
+## Phase 5 — Dashboard
+- [ ] 5.1 Stat tiles: totals + lifetime per-day for each metric
+- [ ] 5.2 "Since last upload" card ("+4,012 catches in 7 days — 3.1× your average")
+- [ ] 5.3 Cumulative line chart per metric (uPlot)
+- [ ] 5.4 Per-interval rate step chart, highlighting best/worst periods
+- [ ] 5.5 Trainer switcher (if more than one trainer)
+- [ ] 5.6 Note in the UI: rates are averaged over each gap between uploads
+
+## Phase 6 — Data safety & settings
+- [ ] 6.1 Export all data to JSON file
+- [ ] 6.2 Import JSON (merge, skip duplicates)
+- [ ] 6.3 Settings: date format (M/D vs D/M), units (km/mi), clear all data
+
+## Phase 7 — Ship
+- [ ] 7.1 Upload several screenshots at once + paste-from-clipboard + drag-and-drop
+- [ ] 7.2 Mobile layout pass (most uploads will come from phones)
+- [ ] 7.3 GitHub Pages deploy via GitHub Action; verify OCR worker/traineddata load under the base path
+- [ ] 7.4 Footer disclaimer: unofficial, not affiliated with Niantic / Scopely / Nintendo / The Pokémon Company
+
+## Later / ideas (unscheduled)
+- Milestone badges, "Year in review" shareable image card
+- Reminder to upload weekly for finer charts
+- Other game languages
+- Parse other screens (journal, medals)
+
+---
+
+## Notes / log
+<!-- Short dated notes as steps are completed, e.g. "2026-12-03 — 1.2: Tesseract misreads 'XP' as 'KP' on dark bg" -->
