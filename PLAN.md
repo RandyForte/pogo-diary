@@ -39,10 +39,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 3.5 Sanity warnings: total went down, start date changed, implausible rate (warn, don't block)
 
 ## Phase 4 — Stats (pure, tested)
-- [ ] 4.1 Lifetime per-day rates (total ÷ days since start date) + tests
-- [ ] 4.2 Interval deltas between consecutive snapshots (delta, per-day, × lifetime avg) + tests
-- [ ] 4.3 Best / worst interval per metric + tests
-- [ ] 4.4 XP pace → estimated days to next level (level XP table) + tests
+- [x] 4.1 Lifetime per-day rates (total ÷ days since start date) + tests
+- [x] 4.2 Interval deltas between consecutive snapshots (delta, per-day, × lifetime avg) + tests
+- [x] 4.3 Best / worst interval per metric + tests
+- [x] 4.4 XP pace → estimated days to next level (level XP table) + tests
 
 ## Phase 5 — Dashboard
 - [ ] 5.1 Stat tiles: totals + lifetime per-day for each metric
@@ -91,4 +91,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   - 3.3 Edit (same form, keeps id/createdAt) and Delete (asks first).
   - 3.4 `groupByTrainer`: case-insensitive, one table per trainer, oldest first, shows the latest spelling.
   - 3.5 `sanityWarnings` (shown live in the form, never blocks): a total went down / is higher than a later snapshot, level went down, start date differs, same-day duplicate, captured-on in the future or before start date, implausible per-day rise (>200 km, 10k catches, 5k stops, 20M XP).
+- 2026-12-04 — Phase 4 (`src/stats.ts`, 18 tests):
+  - 4.1 `lifetimeRates`: total ÷ days since start date (min 1 day). t2 check: 3,293 days, 20.15 catches/day.
+  - 4.2 `intervals`: delta, per-day, and × lifetime average *as of the interval's start*. Same-day re-uploads collapse to the reading with most XP (`onePerDay`), so there are no 0-day intervals. vsLifetime is null if that average is 0.
+  - 4.3 `bestWorst`: highest/lowest per-day interval for each metric; ties → earlier interval.
+  - 4.4 `levelEta`: **changed from the plan**, uses the on-screen "current / needed" XP bar instead of a hard-coded level XP table (the newer levels' requirements aren't reliably known and change with game updates). Rate = latest interval's XP/day, or lifetime average with one snapshot. Also reports `xp-done` (only level-up tasks left, e.g. t2), `no-target` (no bar), `no-pace` (no XP gained).
 

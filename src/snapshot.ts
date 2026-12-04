@@ -2,6 +2,7 @@
 // grouping by trainer, and sanity warnings. No storage or UI here.
 import { type ExtractedFields, MAX_LEVEL } from './extract'
 import { parseNumber, parseDistance } from './parse'
+import { daysBetween } from './stats'
 
 export interface SnapshotData {
   trainerName: string
@@ -158,9 +159,6 @@ export const groupByTrainer = <T extends SnapshotData>(snapshots: T[]): { traine
     })
     .sort((a, b) => a.trainerName.localeCompare(b.trainerName, undefined, { sensitivity: 'base' }))
 }
-
-const DAY_MS = 86_400_000
-const daysBetween = (fromIso: string, toIso: string) => (Date.parse(toIso) - Date.parse(fromIso)) / DAY_MS
 
 /** Totals that only ever go up */
 const TOTALS = [
