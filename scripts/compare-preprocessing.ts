@@ -2,8 +2,6 @@
 // Run: node scripts/compare-preprocessing.ts   (Node 23+ runs TypeScript directly)
 import fs from 'node:fs'
 import path from 'node:path'
-import { PNG } from 'pngjs'
-import jpeg from 'jpeg-js'
 import { createWorker, PSM } from 'tesseract.js'
 import {
   type RgbaImage,
@@ -14,8 +12,7 @@ import {
   scale,
   fitWidth,
 } from '../src/preprocess.ts'
-
-const FIXTURES = path.resolve(import.meta.dirname, '../fixtures')
+import { FIXTURES, listFixtures, decode, encode } from './imageio.ts'
 
 const pipelines: Record<string, (img: RgbaImage) => RgbaImage> = {
   none: (i) => i,
@@ -33,21 +30,6 @@ const pipelines: Record<string, (img: RgbaImage) => RgbaImage> = {
   'fit640+minch+otsu': (i) => threshold(minChannel(fitWidth(i, 640))),
 }
 const psms = { auto: PSM.AUTO, sparse: PSM.SPARSE_TEXT }
-
-const decode = (file: string): RgbaImage => {
-  const buf = fs.readFileSync(file)
-  if (file.endsWith('.png')) {
-    const p = PNG.sync.read(buf)
-    return { data: new Uint8ClampedArray(p.data), width: p.width, height: p.height }
-  }
-  const j = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true })
-  return { data: new Uint8ClampedArray(j.data), width: j.width, height: j.height }
-}
-const encode = (img: RgbaImage): Buffer => {
-  const p = new PNG({ width: img.width, height: img.height })
-  p.data = Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength)
-  return PNG.sync.write(p)
-}
 
 /** Which expected values appear anywhere in the OCR text (format-agnostic, before real parsing exists). */
 const score = (text: string, exp: any): string[] => {
@@ -68,11 +50,10 @@ const score = (text: string, exp: any): string[] => {
   return Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k)
 }
 
-const fixtures = fs.readdirSync(FIXTURES).filter((f) => /\.(png|jpg)$/.test(f)).sort()
-const images = fixtures.map((f) => ({
-  name: f.replace(/\..*$/, ''),
-  img: decode(path.join(FIXTURES, f)),
-  exp: JSON.parse(fs.readFileSync(path.join(FIXTURES, f.replace(/\..*$/, '.expected.json')), 'utf8')),
+const images = listFixtures().map(({ name, file }) => ({
+  name,
+  img: decode(file),
+  exp: JSON.parse(fs.readFileSync(path.join(FIXTURES, `${name}.expected.json`), 'utf8')),
 }))
 const totalChecks = images.reduce((n, { exp }) => n + 6 + (exp.trainerName ? 1 : 0) + (exp.levelXp ? 1 : 0), 0)
 
