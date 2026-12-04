@@ -63,11 +63,38 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 7.3 GitHub Pages deploy via GitHub Action; verify OCR worker/traineddata load under the base path
 - [x] 7.4 Footer disclaimer: unofficial, not affiliated with Niantic / Scopely / Nintendo / The Pokémon Company
 
+## Phase 8 — Goals
+- [ ] 8.1 `goalPace()` (pure) + tests: target value + target date → per-day pace needed vs current pace (recent interval and lifetime), projected date, on track / days ahead or behind; goal already reached; target date passed
+- [ ] 8.2 Goal storage (IndexedDB) + add / edit / delete per trainer and metric (e.g. "100,000 caught by 2026-12-31")
+- [ ] 8.3 Goal cards on the dashboard: "Need 41/day · doing 28/day · at this pace: Feb 3", with a progress meter
+- [ ] 8.4 Goals in export/import: backup version 2, still reads version 1 files
+
+## Phase 9 — Install as an app + upload reminders
+- [ ] 9.1 Web app manifest + icons: installable on Android, iOS (Add to Home Screen) and desktop
+- [ ] 9.2 Service worker: cache the app and the Tesseract files so it opens and reads screenshots offline; "new version available, reload" prompt after a deploy
+- [ ] 9.3 In-app nudge: "Last upload 9 days ago, add a screenshot for finer charts"
+- [ ] 9.4 Weekly reminder as a downloadable calendar event (.ics, repeats weekly, day/time picked by the user). Browsers can't reliably schedule notifications without a server, so a calendar reminder is the dependable local option
+
+## Phase 10 — Event tags
+- [ ] 10.1 Events (name, start date, end date) + add / edit / delete; a few presets to fill in (Community Day, GO Fest, Spotlight Hour)
+- [ ] 10.2 Event ranges shaded and labelled on the charts
+- [ ] 10.3 `eventComparison()` (pure) + tests: per-day rate during events vs other weeks. Rates are averaged per gap between uploads, so only count gaps mostly inside an event, and suggest uploading at an event's start and end
+- [ ] 10.4 Events in export/import
+
+## Phase 11 — Year in review card
+- [ ] 11.1 `yearSummary()` (pure) + tests: totals gained in a year from the snapshots nearest Jan 1 and Dec 31 (show the actual date range used), best month, level-ups, per-day averages
+- [ ] 11.2 Draw the card on a canvas (fixed size, works in the share sheet) → download PNG / Web Share API on phones
+- [ ] 11.3 Year + trainer picker; only offer years with enough snapshots
+
+## Phase 12 — Medal progress from medal screenshots
+- [ ] 12.1 Collect medal screenshot fixtures (several medals, tiers, devices) + `expected.json` per image
+- [ ] 12.2 OCR the medal name + current value; tier thresholds table (find a reliable source and note it)
+- [ ] 12.3 Confirm-and-save flow for medal readings (reuse the screenshot queue and form patterns)
+- [ ] 12.4 Medal progress + next-tier ETA using the Phase 4 rate code
+
 ## Later / ideas (unscheduled)
-- Milestone badges, "Year in review" shareable image card
-- Reminder to upload weekly for finer charts
 - Other game languages
-- Parse other screens (journal, medals)
+- Parse other screens (journal)
 
 ---
 
