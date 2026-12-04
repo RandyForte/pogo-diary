@@ -25,7 +25,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 1.4 Try grayscale/threshold/scale preprocessing on a canvas; keep whichever reads the fixtures best
 
 ## Phase 2 — Field extraction (pure, tested)
-- [ ] 2.1 `parseNumber()` / `parseDistance()` / `parseDate()` helpers + unit tests ("1,234,567", "12,345.6 km", date formats)
+- [x] 2.1 `parseNumber()` / `parseDistance()` / `parseDate()` helpers + unit tests ("1,234,567", "12,345.6 km", date formats)
 - [ ] 2.2 `extractFields(words)`: fuzzy-find each label, take the nearest value → typed object
 - [ ] 2.3 Fixture test: OCR output of each fixture → matches `expected.json` (save OCR output as JSON so tests don't run Tesseract)
 - [ ] 2.4 Extract trainer name + level
@@ -80,3 +80,4 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - 2026-12-04 — 1.3: `flattenWords()` (tested) turns Tesseract blocks into `{text, confidence, bbox}`; v7 needs `recognize(img, {}, { blocks: true })`. SVG overlay (viewBox = natural image size) draws boxes coloured by confidence, plus a word table. On `t1.png`: 86 words, all stat values ≥ 95% confidence, boxes match the image. Removed unused `mockOCR`. Confirmed in the browser.
 - 2026-12-04 — 0.4: added t2–t5 (public Reddit screenshots: 4 resolutions, Valor/Instinct backgrounds, European number/date format in t3, level-50 no-XP-bar in t3/t4, names visible in t2/t5) + `expected.json` for all 5, transcribed by eye. Baseline OCR (no preprocessing): 32/35 values found. All 3 misses are the big coloured level number (red on pink, yellow on cream), a target for 1.4.
 - 2026-12-04 — 1.4: `src/preprocess.ts` (pure RGBA functions, tested): grayscale, darkest-channel grayscale, Otsu + adaptive threshold, scale/fitWidth. `npm run compare-ocr` scores every pipeline × page-segmentation mode against the fixtures. Sparse-text mode is the big win (it finds the coloured level number). Chosen: fit to 640px wide → darkest-channel gray → sparse mode = 35/35, ~330ms/img (vs 33/35, ~650ms raw). Otsu added nothing on top. Note: sparse mode can split labels and values onto separate lines, so 2.2 should pair them by bbox position, not by line. Confirmed in the browser.
+- 2026-12-04 — 2.1: `src/parse.ts`. `parseNumber` takes any thousands separator (`,` `.` space `'`). `parseDistance`: a final `.`/`,` + 1–2 digits is the decimal mark, `mi` converted to km. `parseDate` returns ISO `YYYY-MM-DD`: 4-digit first part = Y/M/D, a part >12 decides M/D vs D/M, else `/` = M/D/Y and `-`/`.` = D/M/Y; optional explicit order for 6.3's setting. Returns null instead of guessing. 63 parser tests incl. every fixture value as displayed.
