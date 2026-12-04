@@ -53,9 +53,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 5.6 Note in the UI: rates are averaged over each gap between uploads
 
 ## Phase 6 — Data safety & settings
-- [ ] 6.1 Export all data to JSON file
-- [ ] 6.2 Import JSON (merge, skip duplicates)
-- [ ] 6.3 Settings: date format (M/D vs D/M), units (km/mi), clear all data
+- [x] 6.1 Export all data to JSON file
+- [x] 6.2 Import JSON (merge, skip duplicates)
+- [x] 6.3 Settings: date format (M/D vs D/M), units (km/mi), clear all data
 
 ## Phase 7 — Ship
 - [ ] 7.1 Upload several screenshots at once + paste-from-clipboard + drag-and-drop
@@ -104,4 +104,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   - 5.5 Trainer `<select>` when 2+ trainers; defaults to the most recently updated.
   - 5.6 Note under the charts: rates are averaged over each gap between uploads.
   - Tests: uPlot is replaced by a recording stand-in in test-setup (jsdom has no canvas/matchMedia), so tests check the data each chart gets, not pixels.
+- 2026-12-04 — Phase 6 (built together; confirmed in the browser). New "Settings & data" card at the bottom (`src/DataPanel.tsx`).
+  - 6.1 Export: `pogo-diary-YYYY-MM-DD.json` = `{ app, version: 1, exportedAt, snapshots }` (`src/backup.ts`).
+  - 6.2 Import: file-level checks (JSON, app marker, not from a newer version); each record shape-checked and unreadable ones skipped; merge never overwrites. Duplicates = same id, or same trainer + day + total XP. Reports added / duplicate / unreadable counts.
+  - 6.3 Settings in localStorage (`src/settings.tsx`, React context). Screenshot date format (auto / M/D/Y / D/M/Y) feeds `extractFields`. Distance unit km/mi: **storage stays km**; the dashboard converts once up front (`inDisplayUnit`), the list/form convert on display, and the form's typed distance is read in the chosen unit (`parseDistance` default unit). "Delete all data" asks first.
+  - Also: shared strict `isIsoDate` (Date.parse accepted 2026-02-30); tests got an in-memory localStorage because Node 25's experimental global one shadows jsdom's.
 

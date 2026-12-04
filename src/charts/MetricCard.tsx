@@ -2,22 +2,25 @@ import { useMemo } from 'react'
 import uPlot from 'uplot'
 import type { SnapshotData } from '../snapshot'
 import { type Metric, type Interval, lifetimeRates, bestWorst } from '../stats'
-import { METRIC_INFO, cumulativeSeries, rateSeries, toChartTime, fmtCompact, fmtFull, fmtRate, fmtDate } from '../dashboardData'
+import { metricInfo, cumulativeSeries, rateSeries, toChartTime, fmtCompact, fmtFull, fmtRate, fmtDate } from '../dashboardData'
 import { UPlotChart, tooltipPlugin, axisStyle } from './UPlotChart'
 import { CHART } from './theme'
+import type { DistanceUnit } from '../parse'
 
 interface Props {
   metric: Metric
+  /** Already in the display unit (see inDisplayUnit) */
   snapshots: SnapshotData[]
   ivs: Interval[]
+  unit: DistanceUnit
 }
 
 const shortDate = (iso: string) => fmtDate(iso, { month: 'short', day: 'numeric' })
 const range = (iv: Interval) => `${shortDate(iv.from.capturedOn)} → ${shortDate(iv.to.capturedOn)}`
 
 /** One metric: cumulative total over time, per-day rate per interval (best/slowest highlighted), and a data table. */
-export function MetricCard({ metric, snapshots, ivs }: Props) {
-  const info = METRIC_INFO[metric]
+export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit }: Props) {
+  const info = metricInfo(distanceUnit)[metric]
   const unit = info.unit ? ` ${info.unit}` : ''
   const latest = snapshots[snapshots.length - 1]
   const lifetimeAvg = lifetimeRates(latest).perDay[metric]

@@ -1,6 +1,7 @@
 // Pure data shaping for the dashboard: which trainer, tile values, "since last upload" lines, chart series.
 import { groupByTrainer, type SnapshotData } from './snapshot'
 import { type Metric, type Interval, METRICS, lifetimeRates, intervals, onePerDay } from './stats'
+import { type DistanceUnit, fromKm } from './parse'
 
 export const METRIC_INFO: Record<Metric, { label: string; unit: string; noun: (n: number) => string; decimals: number }> = {
   distanceKm: { label: 'Distance walked', unit: 'km', noun: () => 'km', decimals: 1 },
@@ -8,6 +9,19 @@ export const METRIC_INFO: Record<Metric, { label: string; unit: string; noun: (n
   pokestopsVisited: { label: 'PokéStops visited', unit: '', noun: (n) => (n === 1 ? 'PokéStop' : 'PokéStops'), decimals: 0 },
   totalXp: { label: 'Total XP', unit: 'XP', noun: () => 'XP', decimals: 0 },
 }
+
+/** Labels with the distance unit swapped in */
+export const metricInfo = (unit: DistanceUnit): typeof METRIC_INFO => ({
+  ...METRIC_INFO,
+  distanceKm: { ...METRIC_INFO.distanceKm, unit, noun: () => unit },
+})
+
+/**
+ * Snapshot with its distance converted to the display unit (the field keeps its name). Everything derived from it,
+ * like deltas, rates, ratios and best/worst, scales in proportion, so the dashboard converts once, up front.
+ */
+export const inDisplayUnit = <S extends SnapshotData>(s: S, unit: DistanceUnit): S =>
+  unit === 'km' ? s : { ...s, distanceKm: fromKm(s.distanceKm, unit) }
 
 /** Full number with separators, e.g. 12,592.1 */
 export const fmtFull = (n: number, decimals = 0) =>
@@ -56,10 +70,11 @@ export interface Tile {
   sub: string
 }
 
-export const statTiles = (latest: SnapshotData): Tile[] => {
+/** `latest` already in the display unit (see inDisplayUnit) */
+export const statTiles = (latest: SnapshotData, distanceUnit: DistanceUnit = 'km'): Tile[] => {
   const { perDay } = lifetimeRates(latest)
   return METRICS.map((metric) => {
-    const info = METRIC_INFO[metric]
+    const info = metricInfo(distanceUnit)[metric]
     const unit = info.unit ? ` ${info.unit}` : ''
     return {
       metric,
@@ -83,7 +98,10 @@ export interface SinceLastLine {
 }
 
 /** The latest interval, phrased per metric; null with fewer than two upload days */
-export const sinceLastUpload = (snapshots: SnapshotData[]): { interval: Interval; lines: SinceLastLine[] } | null => {
+export const sinceLastUpload = (
+  snapshots: SnapshotData[],
+  unit: DistanceUnit = 'km',
+): { interval: Interval; lines: SinceLastLine[] } | null => {
   const ivs = intervals(snapshots)
   const iv = ivs[ivs.length - 1]
   if (!iv) return null
@@ -91,7 +109,7 @@ export const sinceLastUpload = (snapshots: SnapshotData[]): { interval: Interval
   return {
     interval: iv,
     lines: METRICS.map((metric) => {
-      const info = METRIC_INFO[metric]
+      const info = metricInfo(unit)[metric]
       const d = iv.delta[metric]
       const sign = d > 0 ? '+' : d < 0 ? '−' : '±'
       const amount = fmtCompact(Math.abs(d), info.decimals)

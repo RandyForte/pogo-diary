@@ -1,4 +1,5 @@
 import { type Snapshot, groupByTrainer } from './snapshot'
+import { useSettings, fromKm } from './settings'
 
 const fmt = (n: number, digits = 0) => n.toLocaleString(undefined, { maximumFractionDigits: digits })
 
@@ -12,6 +13,7 @@ const cell = { padding: '3px 8px', textAlign: 'right' as const, fontVariantNumer
 
 /** Saved snapshots, one table per trainer, oldest first */
 export function SnapshotList({ snapshots, onEdit, onDelete }: Props) {
+  const unit = useSettings().settings.distanceUnit
   if (snapshots.length === 0) return <p style={{ color: '#888' }}>No snapshots saved yet.</p>
 
   return (
@@ -27,7 +29,7 @@ export function SnapshotList({ snapshots, onEdit, onDelete }: Props) {
                 <tr>
                   <th style={{ ...cell, textAlign: 'left' }}>Captured on</th>
                   <th style={cell}>Level</th>
-                  <th style={cell}>Distance (km)</th>
+                  <th style={cell}>Distance ({unit})</th>
                   <th style={cell}>Caught</th>
                   <th style={cell}>PokéStops</th>
                   <th style={cell}>Total XP</th>
@@ -41,7 +43,7 @@ export function SnapshotList({ snapshots, onEdit, onDelete }: Props) {
                   <tr key={s.id}>
                     <td style={{ ...cell, textAlign: 'left' }}>{s.capturedOn}</td>
                     <td style={cell}>{s.level}</td>
-                    <td style={cell}>{fmt(s.distanceKm, 1)}</td>
+                    <td style={cell}>{fmt(fromKm(s.distanceKm, unit), 1)}</td>
                     <td style={cell}>{fmt(s.pokemonCaught)}</td>
                     <td style={cell}>{fmt(s.pokestopsVisited)}</td>
                     <td style={cell}>{fmt(s.totalXp)}</td>

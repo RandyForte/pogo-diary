@@ -21,19 +21,24 @@ export const parseNumber = (text: string): number | null => {
   return Number(digitsOnly(s))
 }
 
-const KM_PER_MILE = 1.609344
+export const KM_PER_MILE = 1.609344
+
+export type DistanceUnit = 'km' | 'mi'
+
+/** Stored km → display unit */
+export const fromKm = (km: number, unit: DistanceUnit) => (unit === 'mi' ? km / KM_PER_MILE : km)
 
 /**
  * Distance such as "1,505.5 km", "9.732,6 km" or "12 mi", returned in km.
  * A final '.' or ',' followed by 1–2 digits is the decimal mark; 3 digits after it means thousands.
- * No unit → km.
+ * No unit in the text → `defaultUnit`.
  */
-export const parseDistance = (text: string): number | null => {
+export const parseDistance = (text: string, defaultUnit: DistanceUnit = 'km'): number | null => {
   const m = text.trim().match(DIST_RE)
   if (!m) return null
   const [, whole, frac, unit] = m
   const value = Number(`${digitsOnly(whole)}${frac ? `.${frac}` : ''}`)
-  return unit?.toLowerCase() === 'mi' ? value * KM_PER_MILE : value
+  return (unit?.toLowerCase() ?? defaultUnit) === 'mi' ? value * KM_PER_MILE : value
 }
 
 export type DateOrder = 'MDY' | 'DMY' | 'YMD'

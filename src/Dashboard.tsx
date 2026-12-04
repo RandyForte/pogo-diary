@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { type SnapshotData, trainerKey } from './snapshot'
 import { METRICS, intervals, onePerDay, levelEta, type LevelEta } from './stats'
-import { trainersByRecency, statTiles, sinceLastUpload, METRIC_INFO, fmtDate, fmtFull, fmtCompact } from './dashboardData'
+import { trainersByRecency, statTiles, sinceLastUpload, METRIC_INFO, inDisplayUnit, fmtDate, fmtFull, fmtCompact } from './dashboardData'
+import { useSettings } from './settings'
 import { MetricCard } from './charts/MetricCard'
 import { CHART } from './charts/theme'
 
@@ -21,17 +22,19 @@ const etaText = (eta: LevelEta | null): string | null => {
 
 /** Stats and charts for one trainer at a time */
 export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
+  const unit = useSettings().settings.distanceUnit
   const trainers = useMemo(() => trainersByRecency(snapshots), [snapshots])
   const [selected, setSelected] = useState<string | null>(null)
   const group = trainers.find((t) => trainerKey(t.trainerName) === selected) ?? trainers[0]
 
-  const list = useMemo(() => (group ? onePerDay(group.snapshots) : []), [group])
+  // Distances converted to the display unit once; everything below is unit-agnostic
+  const list = useMemo(() => (group ? onePerDay(group.snapshots).map((s) => inDisplayUnit(s, unit)) : []), [group, unit])
   const ivs = useMemo(() => intervals(list), [list])
   if (!group) return null
 
   const latest = list[list.length - 1]
-  const tiles = statTiles(latest)
-  const since = sinceLastUpload(list)
+  const tiles = statTiles(latest, unit)
+  const since = sinceLastUpload(list, unit)
   const eta = etaText(levelEta(list))
 
   return (
@@ -94,7 +97,7 @@ export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12, marginTop: 12 }}>
         {METRICS.map((m) => (
-          <MetricCard key={m} metric={m} snapshots={list} ivs={ivs} />
+          <MetricCard key={m} metric={m} snapshots={list} ivs={ivs} unit={unit} />
         ))}
       </div>
 

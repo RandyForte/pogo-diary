@@ -52,6 +52,11 @@ describe('parseDistance', () => {
     expect(parseDistance(text)).toBeCloseTo(expected, 6)
   })
 
+  it('a number without a unit uses the default unit', () => {
+    expect(parseDistance('10', 'mi')).toBeCloseTo(16.09344, 6)
+    expect(parseDistance('10 km', 'mi')).toBe(10)
+  })
+
   it('converts miles to km', () => {
     expect(parseDistance('10 mi')).toBeCloseTo(16.09344, 6)
     expect(parseDistance('1,000.5 mi')).toBeCloseTo(1610.148672, 6)

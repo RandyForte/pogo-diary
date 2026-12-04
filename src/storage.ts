@@ -1,5 +1,5 @@
 // Snapshot persistence in IndexedDB (via idb-keyval). Data never leaves the device.
-import { createStore, get, set, del, values, clear, type UseStore } from 'idb-keyval'
+import { createStore, get, set, setMany, del, values, clear, type UseStore } from 'idb-keyval'
 import type { Snapshot, SnapshotData } from './snapshot'
 
 let store: UseStore | null = null
@@ -29,6 +29,10 @@ export const updateSnapshot = async (id: string, data: SnapshotData): Promise<Sn
   await set(id, snapshot, db())
   return snapshot
 }
+
+/** Store complete snapshots as-is (ids included), e.g. from a backup file */
+export const putSnapshots = (snapshots: Snapshot[]): Promise<void> =>
+  setMany(snapshots.map((s) => [s.id, s]), db())
 
 export const deleteSnapshot = (id: string): Promise<void> => del(id, db())
 

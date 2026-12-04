@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SnapshotData } from './snapshot'
-import { daysBetween, addDays, lifetimeRates, onePerDay, intervals, bestWorst, levelEta } from './stats'
+import { daysBetween, addDays, isIsoDate, lifetimeRates, onePerDay, intervals, bestWorst, levelEta } from './stats'
 
 const base: SnapshotData = {
   trainerName: 'Ash',
@@ -21,6 +21,15 @@ describe('date helpers', () => {
     expect(daysBetween('2024-01-01', '2025-01-01')).toBe(366)
     expect(daysBetween('2026-03-07', '2026-03-09')).toBe(2) // US DST starts 2026-03-08
     expect(daysBetween('2026-01-02', '2026-01-01')).toBe(-1)
+  })
+
+  it('isIsoDate accepts only real calendar dates', () => {
+    expect(isIsoDate('2024-02-29')).toBe(true)
+    expect(isIsoDate('2026-02-30')).toBe(false)
+    expect(isIsoDate('2023-02-29')).toBe(false)
+    expect(isIsoDate('2026-13-01')).toBe(false)
+    expect(isIsoDate('7/14/2016')).toBe(false)
+    expect(isIsoDate(20260101)).toBe(false)
   })
 
   it('addDays', () => {

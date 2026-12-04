@@ -6,6 +6,7 @@ import {
   snapshotFromForm,
   sanityWarnings,
 } from './snapshot'
+import { useSettings } from './settings'
 
 interface FieldDef {
   key: keyof FormValues
@@ -21,7 +22,7 @@ const FIELDS: FieldDef[] = [
   { key: 'level', label: 'Level', inputMode: 'numeric' },
   { key: 'levelXpCurrent', label: 'Level XP', inputMode: 'numeric', hint: 'optional; not shown from level 50' },
   { key: 'levelXpRequired', label: 'Level XP needed', inputMode: 'numeric', hint: 'optional' },
-  { key: 'distanceKm', label: 'Distance walked (km)', inputMode: 'decimal' },
+  { key: 'distanceKm', label: 'Distance walked', inputMode: 'decimal' },
   { key: 'pokemonCaught', label: 'Pokémon caught', inputMode: 'numeric' },
   { key: 'pokestopsVisited', label: 'PokéStops visited', inputMode: 'numeric' },
   { key: 'totalXp', label: 'Total XP', inputMode: 'numeric' },
@@ -40,11 +41,12 @@ interface Props {
 /** Editable values before saving. Errors block saving; warnings don't. */
 export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel }: Props) {
   const id = useId()
+  const unit = useSettings().settings.distanceUnit
   const [values, setValues] = useState<FormValues>(initial)
   const [showErrors, setShowErrors] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  const result = useMemo(() => snapshotFromForm(values), [values])
+  const result = useMemo(() => snapshotFromForm(values, unit), [values, unit])
   const errors: FormErrors = showErrors && result.errors ? result.errors : {}
   const warnings = useMemo(() => (result.data ? sanityWarnings(result.data, others) : []), [result, others])
 
@@ -64,7 +66,7 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel 
       {FIELDS.map(({ key, label, type, inputMode, hint }) => (
         <div key={key} style={{ marginBottom: 8 }}>
           <label htmlFor={`${id}-${key}`} style={{ display: 'block', fontSize: '0.9em' }}>
-            {label}
+            {key === 'distanceKm' ? `${label} (${unit})` : label}
             {hint && <span style={{ color: '#888' }}> ({hint})</span>}
           </label>
           <input

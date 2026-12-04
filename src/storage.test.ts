@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, clearSnapshots } from './storage'
+import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, clearSnapshots, putSnapshots } from './storage'
 import type { SnapshotData } from './snapshot'
 
 const data: SnapshotData = {
@@ -46,5 +46,12 @@ describe('storage', () => {
     const b = await addSnapshot(data)
     await deleteSnapshot(a.id)
     expect(await listSnapshots()).toEqual([b])
+  })
+
+  it('puts complete snapshots with their own ids (import)', async () => {
+    const a = { ...data, id: 'from-backup-1', createdAt: '2025-01-01T00:00:00.000Z' }
+    const b = { ...data, id: 'from-backup-2', createdAt: '2025-01-02T00:00:00.000Z' }
+    await putSnapshots([a, b])
+    expect((await listSnapshots()).sort((x, y) => x.id.localeCompare(y.id))).toEqual([a, b])
   })
 })

@@ -71,6 +71,14 @@ describe('form ↔ snapshot', () => {
     })
   })
 
+  it('miles: the form shows miles and saves km', () => {
+    const v = formFromSnapshot(snap({ distanceKm: 16.09344 }), 'mi')
+    expect(v.distanceKm).toBe('10')
+    expect(snapshotFromForm(v, 'mi').data?.distanceKm).toBeCloseTo(16.09344, 6)
+    expect(snapshotFromForm({ ...v, distanceKm: '5 km' }, 'mi').data?.distanceKm).toBe(5)
+    expect(formFromFields({ ...fields, distanceKm: 1609.344 }, '2026-12-04', 'mi').distanceKm).toBe('1000')
+  })
+
   it('level XP is optional', () => {
     const v = { ...formFromSnapshot(snap()), levelXpCurrent: '', levelXpRequired: '' }
     expect(snapshotFromForm(v).data?.levelXp).toBeNull()

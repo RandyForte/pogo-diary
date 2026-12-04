@@ -48,7 +48,10 @@ const runOcr = async (container: HTMLElement) => {
 }
 
 describe('App', () => {
-  beforeEach(() => clearSnapshots())
+  beforeEach(async () => {
+    localStorage.clear()
+    await clearSnapshots()
+  })
 
   it('shows the page title', () => {
     render(<App />)
@@ -145,5 +148,92 @@ describe('App', () => {
     expect(confirm).toHaveBeenCalledWith('Delete the 2025-07-20 snapshot for Lilyp101?')
     expect(await listSnapshots()).toEqual([])
     confirm.mockRestore()
+  })
+
+  describe('settings & data (Phase 6)', () => {
+    const panel = () => screen.getByRole('region', { name: 'Settings and data' })
+
+    it('exports every snapshot as a backup file', async () => {
+      await addSnapshot(t2Snapshot)
+      render(<App />)
+      await screen.findByRole('region', { name: 'Snapshots for Lilyp101' })
+
+      let blob: Blob | undefined
+      const create = vi.fn((b: Blob) => ((blob = b), 'blob:fake'))
+      Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Export backup' }))
+      expect(click).toHaveBeenCalled()
+      const backup = JSON.parse(await blob!.text())
+      expect(backup).toMatchObject({ app: 'pogo-diary', version: 1, snapshots: [{ ...t2Snapshot }] })
+      expect(within(panel()).getByText('Exported 1 snapshot.')).toBeTruthy()
+      click.mockRestore()
+    })
+
+    it('imports a backup, skipping duplicates and unreadable records', async () => {
+      const existing = await addSnapshot(t2Snapshot)
+      render(<App />)
+      await screen.findByRole('region', { name: 'Snapshots for Lilyp101' })
+
+      const fresh = { ...t2Snapshot, id: 'new-1', createdAt: '2025-07-28T00:00:00.000Z', capturedOn: '2025-07-27', totalXp: 140_000_000 }
+      const text = JSON.stringify({ app: 'pogo-diary', version: 1, snapshots: [existing, fresh, { id: 'junk' }] })
+      fireEvent.change(within(panel()).getByLabelText('Backup file'), {
+        target: { files: [new File([text], 'backup.json', { type: 'application/json' })] },
+      })
+
+      expect(await within(panel()).findByText('Imported 1 snapshot, skipped 1 already in your diary, skipped 1 unreadable.')).toBeTruthy()
+      expect(await within(screen.getByRole('region', { name: 'Saved snapshots' })).findByText('2025-07-27')).toBeTruthy()
+      expect(await listSnapshots()).toHaveLength(2)
+    })
+
+    it('rejects a file that is not a backup', async () => {
+      render(<App />)
+      fireEvent.change(within(panel()).getByLabelText('Backup file'), {
+        target: { files: [new File(['{"hello":1}'], 'x.json')] },
+      })
+      expect(await within(panel()).findByRole('alert')).toHaveProperty('textContent', 'This is not a PoGo Diary backup file.')
+    })
+
+    it('deletes all data after confirming', async () => {
+      await addSnapshot(t2Snapshot)
+      render(<App />)
+      await screen.findByRole('region', { name: 'Snapshots for Lilyp101' })
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Delete all data' }))
+      expect(await screen.findByText('No snapshots saved yet.')).toBeTruthy()
+      expect(screen.queryByRole('region', { name: 'Dashboard' })).toBeNull()
+      expect(await listSnapshots()).toEqual([])
+      confirm.mockRestore()
+    })
+
+    it('distance unit: miles everywhere it is shown, stored in km, remembered after reload', async () => {
+      await addSnapshot({ ...t2Snapshot, distanceKm: 1609.344 })
+      const { unmount } = render(<App />)
+      await screen.findByRole('region', { name: 'Snapshots for Lilyp101' })
+      fireEvent.change(within(panel()).getByLabelText('Distance unit'), { target: { value: 'mi' } })
+
+      const list = screen.getByRole('region', { name: 'Saved snapshots' })
+      expect(within(list).getByText('Distance (mi)')).toBeTruthy()
+      expect(within(list).getByText((1000).toLocaleString())).toBeTruthy()
+      const tile = screen.getByRole('group', { name: 'Distance walked' })
+      expect(tile.textContent).toContain(`${(1000).toLocaleString()} mi`)
+
+      unmount()
+      render(<App />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit snapshot from 2025-07-20' }))
+      const edit = screen.getByRole('region', { name: 'Edit snapshot' })
+      expect((within(edit).getByLabelText('Distance walked (mi)') as HTMLInputElement).value).toBe('1000')
+      expect((await listSnapshots())[0].distanceKm).toBe(1609.344)
+    })
+
+    it('date format setting changes how the screenshot date is read', async () => {
+      const { container } = render(<App />)
+      fireEvent.change(within(panel()).getByLabelText('Screenshot date format', { exact: false }), { target: { value: 'DMY' } })
+      await runOcr(container)
+      const form = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      // t2 shows 7/14/2016: read day-first, month 14 is impossible, so it is left blank for the user
+      expect((within(form).getByLabelText('Start date') as HTMLInputElement).value).toBe('')
+    })
   })
 })

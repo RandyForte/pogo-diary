@@ -1,8 +1,8 @@
 // A confirmed reading of a profile screenshot, plus the pure logic around it: form values ↔ snapshot,
 // grouping by trainer, and sanity warnings. No storage or UI here.
 import { type ExtractedFields, MAX_LEVEL } from './extract'
-import { parseNumber, parseDistance } from './parse'
-import { daysBetween } from './stats'
+import { parseNumber, parseDistance, fromKm, type DistanceUnit } from './parse'
+import { daysBetween, isIsoDate } from './stats'
 
 export interface SnapshotData {
   trainerName: string
@@ -45,15 +45,18 @@ export const todayIso = (now = new Date()) =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 
 const str = (v: number | string | null | undefined) => (v === null || v === undefined ? '' : String(v))
+/** Distance input text in the display unit (miles rounded to 0.1, as the game shows) */
+const distStr = (km: number | null, unit: DistanceUnit) =>
+  km === null ? '' : unit === 'km' ? String(km) : String(Math.round(fromKm(km, unit) * 10) / 10)
 
 /** Pre-fill the form from OCR results; captured-on defaults to today */
-export const formFromFields = (f: ExtractedFields, capturedOn = todayIso()): FormValues => ({
+export const formFromFields = (f: ExtractedFields, capturedOn = todayIso(), unit: DistanceUnit = 'km'): FormValues => ({
   trainerName: f.trainerName ?? '',
   capturedOn,
   level: str(f.level),
   levelXpCurrent: str(f.levelXp?.current),
   levelXpRequired: str(f.levelXp?.required),
-  distanceKm: str(f.distanceKm),
+  distanceKm: distStr(f.distanceKm, unit),
   pokemonCaught: str(f.pokemonCaught),
   pokestopsVisited: str(f.pokestopsVisited),
   totalXp: str(f.totalXp),
@@ -61,20 +64,19 @@ export const formFromFields = (f: ExtractedFields, capturedOn = todayIso()): For
 })
 
 /** Fill the form from a saved snapshot, for editing */
-export const formFromSnapshot = (s: SnapshotData): FormValues => ({
+export const formFromSnapshot = (s: SnapshotData, unit: DistanceUnit = 'km'): FormValues => ({
   trainerName: s.trainerName,
   capturedOn: s.capturedOn,
   level: str(s.level),
   levelXpCurrent: str(s.levelXp?.current),
   levelXpRequired: str(s.levelXp?.required),
-  distanceKm: str(s.distanceKm),
+  distanceKm: distStr(s.distanceKm, unit),
   pokemonCaught: str(s.pokemonCaught),
   pokestopsVisited: str(s.pokestopsVisited),
   totalXp: str(s.totalXp),
   startDate: s.startDate,
 })
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * Validate form values. Numbers may be typed with thousands separators ("60,733").
@@ -82,6 +84,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
  */
 export const snapshotFromForm = (
   v: FormValues,
+  /** Unit of the distance input when no unit is typed; the result is always km */
+  unit: DistanceUnit = 'km',
 ): { data: SnapshotData; errors: null } | { data: null; errors: FormErrors } => {
   const errors: FormErrors = {}
   const required = 'Required'
@@ -92,7 +96,7 @@ export const snapshotFromForm = (
   const date = (key: 'capturedOn' | 'startDate') => {
     const s = v[key].trim()
     if (!s) errors[key] = required
-    else if (!ISO_DATE.test(s) || Number.isNaN(Date.parse(s))) errors[key] = 'Not a valid date'
+    else if (!isIsoDate(s)) errors[key] = 'Not a valid date'
     return s
   }
   const capturedOn = date('capturedOn')
@@ -122,7 +126,7 @@ export const snapshotFromForm = (
   let distanceKm: number | null = null
   const d = v.distanceKm.trim()
   if (!d) errors.distanceKm = required
-  else if ((distanceKm = parseDistance(d)) === null) errors.distanceKm = 'Not a distance'
+  else if ((distanceKm = parseDistance(d, unit)) === null) errors.distanceKm = 'Not a distance'
 
   if (Object.keys(errors).length > 0) return { data: null, errors }
   return {

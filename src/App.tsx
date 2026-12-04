@@ -8,11 +8,14 @@ import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot } from './st
 import { SnapshotForm } from './SnapshotForm'
 import { SnapshotList } from './SnapshotList'
 import { Dashboard } from './Dashboard'
+import { DataPanel } from './DataPanel'
+import { SettingsProvider, useSettings } from './settings'
 
 /** Box colour by Tesseract confidence (0–100) */
 const confidenceColor = (c: number) => (c >= 80 ? '#2e7d32' : c >= 60 ? '#ef6c00' : '#c62828')
 
-function App() {
+function AppMain() {
+  const { settings } = useSettings()
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
   /** Size of the preprocessed image OCR ran on; word boxes are in these pixel coordinates */
   const [ocrSize, setOcrSize] = useState<{ w: number; h: number } | null>(null)
@@ -27,16 +30,23 @@ function App() {
   const [snapshots, setSnapshots] = useState<Snapshot[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const fields = useMemo(() => (words.length > 0 ? extractFields(words) : null), [words])
+  const fields = useMemo(
+    () => (words.length > 0 ? extractFields(words, { dateOrder: settings.dateFormat }) : null),
+    [words, settings.dateFormat],
+  )
   const editing = snapshots.find((s) => s.id === editingId) ?? null
 
+  const reloadSnapshots = async () => {
+    try {
+      setSnapshots(await listSnapshots())
+    } catch (err) {
+      console.error('Loading snapshots failed:', err)
+      setError('Could not load saved snapshots from this browser.')
+    }
+  }
+
   useEffect(() => {
-    listSnapshots()
-      .then(setSnapshots)
-      .catch((err) => {
-        console.error('Loading snapshots failed:', err)
-        setError('Could not load saved snapshots from this browser.')
-      })
+    void reloadSnapshots()
   }, [])
 
   const resetScreenshot = () => {
@@ -214,8 +224,8 @@ function App() {
                 <section aria-label="Confirm snapshot">
                   <h3 style={{ marginTop: 0 }}>Check the values, then save</h3>
                   <SnapshotForm
-                    key={ocrRun}
-                    initial={formFromFields(fields)}
+                    key={`${ocrRun}-${settings.distanceUnit}`}
+                    initial={formFromFields(fields, undefined, settings.distanceUnit)}
                     others={snapshots}
                     submitLabel="Save snapshot"
                     onSubmit={saveNew}
@@ -287,8 +297,8 @@ function App() {
             <section aria-label="Edit snapshot">
               <h3>Edit snapshot</h3>
               <SnapshotForm
-                key={editing.id}
-                initial={formFromSnapshot(editing)}
+                key={`${editing.id}-${settings.distanceUnit}`}
+                initial={formFromSnapshot(editing, settings.distanceUnit)}
                 others={snapshots.filter((s) => s.id !== editing.id)}
                 submitLabel="Save changes"
                 onSubmit={saveEdit}
@@ -299,7 +309,23 @@ function App() {
         )}
         <SnapshotList snapshots={snapshots} onEdit={setEditingId} onDelete={remove} />
       </section>
+
+      <DataPanel
+        snapshots={snapshots}
+        onDataChanged={async () => {
+          setEditingId(null)
+          await reloadSnapshots()
+        }}
+      />
     </div>
+  )
+}
+
+function App() {
+  return (
+    <SettingsProvider>
+      <AppMain />
+    </SettingsProvider>
   )
 }
 
