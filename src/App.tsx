@@ -1,9 +1,16 @@
 import React, { useState, useRef } from 'react'
 import { createWorker } from 'tesseract.js'
+import { flattenWords, type OcrWord } from './ocrUtils'
+
+/** Box colour by Tesseract confidence (0–100) */
+const confidenceColor = (c: number) => (c >= 80 ? '#2e7d32' : c >= 60 ? '#ef6c00' : '#c62828')
 
 function App() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
+  const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null)
   const [ocrText, setOcrText] = useState<string>('')
+  const [words, setWords] = useState<OcrWord[]>([])
+  const [showBoxes, setShowBoxes] = useState<boolean>(true)
   const [isProcessing, setIsProcessing] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -14,7 +21,9 @@ function App() {
       const reader = new FileReader()
       reader.onload = (e) => {
         setSelectedImage(e.target?.result as string)
+        setImageSize(null)
         setOcrText('')
+        setWords([])
         setError(null)
       }
       reader.readAsDataURL(file)
@@ -38,10 +47,12 @@ function App() {
       });
 
       // Process the image with OCR
-      const result = await worker.recognize(selectedImage);
+      // blocks: true is needed in tesseract.js v6+ to get per-word bounding boxes
+      const result = await worker.recognize(selectedImage, {}, { text: true, blocks: true });
 
-      // Set the OCR text to display
+      // Set the OCR text and words to display
       setOcrText(result.data.text);
+      setWords(flattenWords(result.data.blocks));
 
       // Clean up the worker
       await worker.terminate();
@@ -49,6 +60,7 @@ function App() {
       console.error('OCR processing error:', err);
       setError('Failed to process image with OCR. Please try another image.');
       setOcrText('');
+      setWords([]);
     } finally {
       setIsProcessing(false);
     }
@@ -73,11 +85,41 @@ function App() {
       {selectedImage && (
         <div>
           <h2>Selected Screenshot</h2>
-          <img
-            src={selectedImage}
-            alt="Selected Pokémon GO screenshot"
-            style={{ maxWidth: '100%', height: 'auto' }}
-          />
+          <div style={{ position: 'relative', display: 'inline-block', maxWidth: '100%' }}>
+            <img
+              src={selectedImage}
+              alt="Selected Pokémon GO screenshot"
+              style={{ display: 'block', maxWidth: '100%', height: 'auto' }}
+              onLoad={(e) =>
+                setImageSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+              }
+            />
+            {showBoxes && imageSize && words.length > 0 && (
+              // viewBox in original-image pixels, so boxes scale with the displayed image
+              <svg
+                data-testid="word-boxes"
+                viewBox={`0 0 ${imageSize.w} ${imageSize.h}`}
+                preserveAspectRatio="none"
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+              >
+                {words.map((w, i) => (
+                  <rect
+                    key={i}
+                    x={w.bbox.x0}
+                    y={w.bbox.y0}
+                    width={w.bbox.x1 - w.bbox.x0}
+                    height={w.bbox.y1 - w.bbox.y0}
+                    fill="none"
+                    stroke={confidenceColor(w.confidence)}
+                    strokeWidth={Math.max(2, imageSize.w / 400)}
+                    style={{ pointerEvents: 'all' }}
+                  >
+                    <title>{`${w.text} (${Math.round(w.confidence)}%)`}</title>
+                  </rect>
+                ))}
+              </svg>
+            )}
+          </div>
 
           <div style={{ marginTop: '20px' }}>
             <button onClick={processOCR} disabled={isProcessing}>
@@ -107,6 +149,42 @@ function App() {
                 }}>
                   {ocrText}
                 </pre>
+              </div>
+            )}
+
+            {words.length > 0 && (
+              <div style={{ marginTop: '20px' }}>
+                <h3>Words ({words.length})</h3>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showBoxes}
+                    onChange={(e) => setShowBoxes(e.target.checked)}
+                  />{' '}
+                  Show word boxes on image
+                </label>
+                <table style={{ margin: '10px auto', borderCollapse: 'collapse', fontFamily: 'monospace' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: 'left', padding: '2px 8px' }}>Text</th>
+                      <th style={{ textAlign: 'right', padding: '2px 8px' }}>Conf</th>
+                      <th style={{ textAlign: 'left', padding: '2px 8px' }}>Box (x0,y0 → x1,y1)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {words.map((w, i) => (
+                      <tr key={i}>
+                        <td style={{ textAlign: 'left', padding: '2px 8px' }}>{w.text}</td>
+                        <td style={{ textAlign: 'right', padding: '2px 8px', color: confidenceColor(w.confidence) }}>
+                          {Math.round(w.confidence)}
+                        </td>
+                        <td style={{ textAlign: 'left', padding: '2px 8px' }}>
+                          {w.bbox.x0},{w.bbox.y0} → {w.bbox.x1},{w.bbox.y1}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

@@ -21,7 +21,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Phase 1 — Raw OCR (prove it can read the screen)
 - [x] 1.1 File picker on the page; show the selected screenshot
 - [x] 1.2 Run Tesseract.js on it; dump raw recognized text to the page
-- [ ] 1.3 Also dump words with bounding boxes (debug view, boxes drawn over the image)
+- [x] 1.3 Also dump words with bounding boxes (debug view, boxes drawn over the image)
 - [ ] 1.4 Try grayscale/threshold/scale preprocessing on a canvas; keep whichever reads the fixtures best
 
 ## Phase 2 — Field extraction (pure, tested)
@@ -77,3 +77,4 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - 2026-12-04 — 0.2: added `index.html` + `tsconfig.json`; installed `tesseract.js`; pinned `@testing-library/jest-dom` to ^7.0.1 (v8 needs vitest 5). `npm run build` and dev server work.
 - 2026-12-04 — 1.1: component test covers picking a file → preview + "Run OCR" button.
 - 2026-12-04 — 1.2: ran the app's Tesseract call (eng, no preprocessing) on `t1.png` in Node: every Total Activity value, level, and XP bar read correctly. Labels are slightly noisy ("Pokéstops", icon junk like "(xp", "(© start"), which 2.2's fuzzy matching will need to handle. Trainer name is hidden by the iOS "Game Mode" banner in this fixture. Confirmed working in the browser (dev server) too.
+- 2026-12-04 — 1.3: `flattenWords()` (tested) turns Tesseract blocks into `{text, confidence, bbox}`; v7 needs `recognize(img, {}, { blocks: true })`. SVG overlay (viewBox = natural image size) draws boxes coloured by confidence, plus a word table. On `t1.png`: 86 words, all stat values ≥ 95% confidence, boxes match the image. Removed unused `mockOCR`. Confirmed in the browser.
