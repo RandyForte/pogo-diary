@@ -27,7 +27,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Phase 2 — Field extraction (pure, tested)
 - [x] 2.1 `parseNumber()` / `parseDistance()` / `parseDate()` helpers + unit tests ("1,234,567", "12,345.6 km", date formats)
 - [x] 2.2 `extractFields(words)`: fuzzy-find each label, take the nearest value → typed object
-- [ ] 2.3 Fixture test: OCR output of each fixture → matches `expected.json` (save OCR output as JSON so tests don't run Tesseract)
+- [x] 2.3 Fixture test: OCR output of each fixture → matches `expected.json` (save OCR output as JSON so tests don't run Tesseract)
 - [ ] 2.4 Extract trainer name + level
 - [ ] 2.5 Wire it in: page shows parsed fields instead of raw text
 
@@ -82,3 +82,4 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - 2026-12-04 — 1.4: `src/preprocess.ts` (pure RGBA functions, tested): grayscale, darkest-channel grayscale, Otsu + adaptive threshold, scale/fitWidth. `npm run compare-ocr` scores every pipeline × page-segmentation mode against the fixtures. Sparse-text mode is the big win (it finds the coloured level number). Chosen: fit to 640px wide → darkest-channel gray → sparse mode = 35/35, ~330ms/img (vs 33/35, ~650ms raw). Otsu added nothing on top. Note: sparse mode can split labels and values onto separate lines, so 2.2 should pair them by bbox position, not by line. Confirmed in the browser.
 - 2026-12-04 — 2.1: `src/parse.ts`. `parseNumber` takes any thousands separator (`,` `.` space `'`). `parseDistance`: a final `.`/`,` + 1–2 digits is the decimal mark, `mi` converted to km. `parseDate` returns ISO `YYYY-MM-DD`: 4-digit first part = Y/M/D, a part >12 decides M/D vs D/M, else `/` = M/D/Y and `-`/`.` = D/M/Y; optional explicit order for 6.3's setting. Returns null instead of guessing. 63 parser tests incl. every fixture value as displayed.
 - 2026-12-04 — 2.2: `src/extract.ts`. Labels matched by keyword (accents/case/punctuation ignored, ~1 typo per 4 letters). Row with most keyword hits wins, ties → topmost (avoids "You walked 32.3 km this week"). Value = first run of words right of the label on the same row that parses, nearest first and longest run first (skips the "(x)" button on t3). On real OCR of t1–t5: 25/25 values correct. Added `scripts/dump-ocr.ts` + `scripts/imageio.ts` ready for 2.3.
+- 2026-12-04 — 2.3: `npm run dump-ocr` saves `fixtures/<name>.ocr.json` (the app's exact OCR pipeline). `src/fixtures.test.ts` runs extractFields on each and compares with expected.json: 5/5 pass, and a deliberately wrong expected value fails. It also fails if an image lacks expected/ocr JSON. Re-run dump-ocr after changing preprocessing or Tesseract settings.

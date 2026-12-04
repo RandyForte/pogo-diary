@@ -1,0 +1,518 @@
+{
+ "source": "t2.jpg",
+ "width": 640,
+ "height": 1385,
+ "text": "2:029\n\n1 LTE EA\n\nME\n\n®\n\nPARTY\n\nLilyp101\n\n& Gyarados\n\nV!\n\n’] 2 th\n\nQrv,\n\n\\ ¢\n\n\\¢\n\nfe\n\n47\n\n>\n\nLEVEL\n\n39,774,767/ 21,000,000\n\n0/4\n\n©)\n\ne\n\nBUDDY\n\nSCRAPBOOK\n\nJOURNAL\n\nSTYLE\n\nHISTORY\n\nDistance Walked\n\n12,592.1 km\n\nPokémon Caught\n\n66,369\n\nPokéStops Visited:\n\n11,779\n\nTotal XP:\n\n139,774,767\n\nStart Date: © 7/14/2016\n\nEE ———\n",
+ "words": [
+  {
+   "text": "2:029",
+   "confidence": 55,
+   "bbox": {
+    "x0": 69,
+    "y0": 28,
+    "x1": 152,
+    "y1": 49
+   }
+  },
+  {
+   "text": "1",
+   "confidence": 27,
+   "bbox": {
+    "x0": 461,
+    "y0": 28,
+    "x1": 493,
+    "y1": 48
+   }
+  },
+  {
+   "text": "LTE",
+   "confidence": 82,
+   "bbox": {
+    "x0": 504,
+    "y0": 31,
+    "x1": 534,
+    "y1": 48
+   }
+  },
+  {
+   "text": "EA",
+   "confidence": 32,
+   "bbox": {
+    "x0": 545,
+    "y0": 26,
+    "x1": 591,
+    "y1": 49
+   }
+  },
+  {
+   "text": "ME",
+   "confidence": 94,
+   "bbox": {
+    "x0": 156,
+    "y0": 88,
+    "x1": 190,
+    "y1": 106
+   }
+  },
+  {
+   "text": "®",
+   "confidence": 36,
+   "bbox": {
+    "x0": 374,
+    "y0": 75,
+    "x1": 387,
+    "y1": 89
+   }
+  },
+  {
+   "text": "PARTY",
+   "confidence": 93,
+   "bbox": {
+    "x0": 433,
+    "y0": 88,
+    "x1": 506,
+    "y1": 106
+   }
+  },
+  {
+   "text": "Lilyp101",
+   "confidence": 90,
+   "bbox": {
+    "x0": 42,
+    "y0": 224,
+    "x1": 172,
+    "y1": 256
+   }
+  },
+  {
+   "text": "&",
+   "confidence": 92,
+   "bbox": {
+    "x0": 40,
+    "y0": 266,
+    "x1": 56,
+    "y1": 284
+   }
+  },
+  {
+   "text": "Gyarados",
+   "confidence": 96,
+   "bbox": {
+    "x0": 64,
+    "y0": 265,
+    "x1": 164,
+    "y1": 288
+   }
+  },
+  {
+   "text": "V!",
+   "confidence": 0,
+   "bbox": {
+    "x0": 215,
+    "y0": 437,
+    "x1": 236,
+    "y1": 455
+   }
+  },
+  {
+   "text": "’]",
+   "confidence": 0,
+   "bbox": {
+    "x0": 259,
+    "y0": 426,
+    "x1": 274,
+    "y1": 469
+   }
+  },
+  {
+   "text": "2",
+   "confidence": 1,
+   "bbox": {
+    "x0": 317,
+    "y0": 431,
+    "x1": 339,
+    "y1": 450
+   }
+  },
+  {
+   "text": "th",
+   "confidence": 15,
+   "bbox": {
+    "x0": 363,
+    "y0": 420,
+    "x1": 406,
+    "y1": 473
+   }
+  },
+  {
+   "text": "Qrv,",
+   "confidence": 36,
+   "bbox": {
+    "x0": 287,
+    "y0": 490,
+    "x1": 361,
+    "y1": 507
+   }
+  },
+  {
+   "text": "\\",
+   "confidence": 66,
+   "bbox": {
+    "x0": 326,
+    "y0": 518,
+    "x1": 332,
+    "y1": 536
+   }
+  },
+  {
+   "text": "¢",
+   "confidence": 66,
+   "bbox": {
+    "x0": 350,
+    "y0": 527,
+    "x1": 360,
+    "y1": 543
+   }
+  },
+  {
+   "text": "\\¢",
+   "confidence": 0,
+   "bbox": {
+    "x0": 335,
+    "y0": 559,
+    "x1": 355,
+    "y1": 580
+   }
+  },
+  {
+   "text": "fe",
+   "confidence": 17,
+   "bbox": {
+    "x0": 349,
+    "y0": 633,
+    "x1": 468,
+    "y1": 740
+   }
+  },
+  {
+   "text": "47",
+   "confidence": 96,
+   "bbox": {
+    "x0": 36,
+    "y0": 742,
+    "x1": 92,
+    "y1": 778
+   }
+  },
+  {
+   "text": ">",
+   "confidence": 93,
+   "bbox": {
+    "x0": 573,
+    "y0": 756,
+    "x1": 588,
+    "y1": 784
+   }
+  },
+  {
+   "text": "LEVEL",
+   "confidence": 95,
+   "bbox": {
+    "x0": 37,
+    "y0": 787,
+    "x1": 93,
+    "y1": 801
+   }
+  },
+  {
+   "text": "39,774,767/",
+   "confidence": 91,
+   "bbox": {
+    "x0": 160,
+    "y0": 786,
+    "x1": 296,
+    "y1": 807
+   }
+  },
+  {
+   "text": "21,000,000",
+   "confidence": 96,
+   "bbox": {
+    "x0": 305,
+    "y0": 787,
+    "x1": 429,
+    "y1": 806
+   }
+  },
+  {
+   "text": "0/4",
+   "confidence": 96,
+   "bbox": {
+    "x0": 495,
+    "y0": 785,
+    "x1": 533,
+    "y1": 803
+   }
+  },
+  {
+   "text": "©)",
+   "confidence": 54,
+   "bbox": {
+    "x0": 209,
+    "y0": 828,
+    "x1": 279,
+    "y1": 898
+   }
+  },
+  {
+   "text": "e",
+   "confidence": 15,
+   "bbox": {
+    "x0": 515,
+    "y0": 828,
+    "x1": 585,
+    "y1": 898
+   }
+  },
+  {
+   "text": "BUDDY",
+   "confidence": 96,
+   "bbox": {
+    "x0": 61,
+    "y0": 914,
+    "x1": 120,
+    "y1": 927
+   }
+  },
+  {
+   "text": "SCRAPBOOK",
+   "confidence": 92,
+   "bbox": {
+    "x0": 190,
+    "y0": 914,
+    "x1": 297,
+    "y1": 927
+   }
+  },
+  {
+   "text": "JOURNAL",
+   "confidence": 96,
+   "bbox": {
+    "x0": 356,
+    "y0": 914,
+    "x1": 436,
+    "y1": 927
+   }
+  },
+  {
+   "text": "STYLE",
+   "confidence": 96,
+   "bbox": {
+    "x0": 524,
+    "y0": 914,
+    "x1": 574,
+    "y1": 927
+   }
+  },
+  {
+   "text": "HISTORY",
+   "confidence": 96,
+   "bbox": {
+    "x0": 53,
+    "y0": 936,
+    "x1": 128,
+    "y1": 949
+   }
+  },
+  {
+   "text": "Distance",
+   "confidence": 96,
+   "bbox": {
+    "x0": 129,
+    "y0": 1060,
+    "x1": 212,
+    "y1": 1076
+   }
+  },
+  {
+   "text": "Walked",
+   "confidence": 96,
+   "bbox": {
+    "x0": 219,
+    "y0": 1060,
+    "x1": 292,
+    "y1": 1076
+   }
+  },
+  {
+   "text": "12,592.1",
+   "confidence": 91,
+   "bbox": {
+    "x0": 401,
+    "y0": 1061,
+    "x1": 481,
+    "y1": 1078
+   }
+  },
+  {
+   "text": "km",
+   "confidence": 96,
+   "bbox": {
+    "x0": 489,
+    "y0": 1060,
+    "x1": 516,
+    "y1": 1076
+   }
+  },
+  {
+   "text": "Pokémon",
+   "confidence": 96,
+   "bbox": {
+    "x0": 129,
+    "y0": 1114,
+    "x1": 218,
+    "y1": 1129
+   }
+  },
+  {
+   "text": "Caught",
+   "confidence": 95,
+   "bbox": {
+    "x0": 226,
+    "y0": 1113,
+    "x1": 296,
+    "y1": 1133
+   }
+  },
+  {
+   "text": "66,369",
+   "confidence": 96,
+   "bbox": {
+    "x0": 400,
+    "y0": 1114,
+    "x1": 466,
+    "y1": 1131
+   }
+  },
+  {
+   "text": "PokéStops",
+   "confidence": 89,
+   "bbox": {
+    "x0": 129,
+    "y0": 1167,
+    "x1": 231,
+    "y1": 1186
+   }
+  },
+  {
+   "text": "Visited:",
+   "confidence": 96,
+   "bbox": {
+    "x0": 237,
+    "y0": 1167,
+    "x1": 310,
+    "y1": 1183
+   }
+  },
+  {
+   "text": "11,779",
+   "confidence": 96,
+   "bbox": {
+    "x0": 401,
+    "y0": 1167,
+    "x1": 466,
+    "y1": 1184
+   }
+  },
+  {
+   "text": "Total",
+   "confidence": 95,
+   "bbox": {
+    "x0": 128,
+    "y0": 1220,
+    "x1": 177,
+    "y1": 1236
+   }
+  },
+  {
+   "text": "XP:",
+   "confidence": 96,
+   "bbox": {
+    "x0": 184,
+    "y0": 1220,
+    "x1": 216,
+    "y1": 1236
+   }
+  },
+  {
+   "text": "139,774,767",
+   "confidence": 96,
+   "bbox": {
+    "x0": 401,
+    "y0": 1220,
+    "x1": 523,
+    "y1": 1238
+   }
+  },
+  {
+   "text": "Start",
+   "confidence": 96,
+   "bbox": {
+    "x0": 128,
+    "y0": 1274,
+    "x1": 174,
+    "y1": 1289
+   }
+  },
+  {
+   "text": "Date:",
+   "confidence": 96,
+   "bbox": {
+    "x0": 181,
+    "y0": 1274,
+    "x1": 231,
+    "y1": 1289
+   }
+  },
+  {
+   "text": "©",
+   "confidence": 93,
+   "bbox": {
+    "x0": 282,
+    "y0": 1264,
+    "x1": 358,
+    "y1": 1339
+   }
+  },
+  {
+   "text": "7/14/2016",
+   "confidence": 96,
+   "bbox": {
+    "x0": 400,
+    "y0": 1274,
+    "x1": 507,
+    "y1": 1290
+   }
+  },
+  {
+   "text": "EE",
+   "confidence": 0,
+   "bbox": {
+    "x0": 202,
+    "y0": 1354,
+    "x1": 261,
+    "y1": 1382
+   }
+  },
+  {
+   "text": "———",
+   "confidence": 0,
+   "bbox": {
+    "x0": 206,
+    "y0": 1365,
+    "x1": 435,
+    "y1": 1373
+   }
+  }
+ ]
+}
