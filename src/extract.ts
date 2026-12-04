@@ -3,6 +3,11 @@ import type { OcrWord } from './ocrUtils'
 import { parseNumber, parseDistance, parseDate, type DateOrder } from './parse'
 
 export interface ExtractedFields {
+  /** Hidden when the profile is scrolled or covered by a banner */
+  trainerName: string | null
+  level: number | null
+  /** XP progress within the current level; the game doesn't show it from level 50 */
+  levelXp: { current: number; required: number } | null
   distanceKm: number | null
   pokemonCaught: number | null
   pokestopsVisited: number | null
@@ -48,7 +53,9 @@ interface FieldSpec<T> {
   parse: (text: string, opts: ExtractOptions) => T | null
 }
 
-const FIELDS: { [K in keyof ExtractedFields]: FieldSpec<NonNullable<ExtractedFields[K]>> } = {
+type StatKey = 'distanceKm' | 'pokemonCaught' | 'pokestopsVisited' | 'totalXp' | 'startDate'
+
+const FIELDS: { [K in StatKey]: FieldSpec<NonNullable<ExtractedFields[K]>> } = {
   distanceKm: { keywords: ['distance', 'walked'], parse: (t) => parseDistance(t) },
   pokemonCaught: { keywords: ['pokemon', 'caught'], parse: (t) => parseNumber(t) },
   pokestopsVisited: { keywords: ['pokestops', 'visited'], parse: (t) => parseNumber(t) },
@@ -58,6 +65,7 @@ const FIELDS: { [K in keyof ExtractedFields]: FieldSpec<NonNullable<ExtractedFie
 
 const centerY = (w: OcrWord) => (w.bbox.y0 + w.bbox.y1) / 2
 const height = (w: OcrWord) => w.bbox.y1 - w.bbox.y0
+const overlapsX = (a: OcrWord, b: OcrWord) => a.bbox.x0 < b.bbox.x1 && b.bbox.x0 < a.bbox.x1
 
 /** Words on the same text row as `anchor` (vertical centres within ~half a line height) */
 const sameRow = (words: OcrWord[], anchor: OcrWord) =>
@@ -104,12 +112,82 @@ const readValue = <T,>(words: OcrWord[], label: OcrWord[], parse: (t: string) =>
   return null
 }
 
-/** Extract the Total Activity values from OCR words. Missing / unreadable fields are null. */
-export const extractFields = (words: OcrWord[], opts: ExtractOptions = {}): ExtractedFields => {
-  const out = {} as Record<keyof ExtractedFields, unknown>
-  for (const [key, spec] of Object.entries(FIELDS) as [keyof ExtractedFields, FieldSpec<unknown>][]) {
-    const label = findLabel(words, spec.keywords)
-    out[key] = label ? readValue(words, label, (t) => spec.parse(t, opts)) : null
+export const MAX_LEVEL = 80
+
+/**
+ * The level is the big number directly above the "LEVEL" caption. Requiring that number skips other uses of the
+ * word, like "Unlock these rewards and more at level 66!". Returns the caption word too, for reading the XP bar.
+ */
+const findLevel = (words: OcrWord[]): { level: number; caption: OcrWord } | null => {
+  let best: { level: number; caption: OcrWord; gap: number } | null = null
+  for (const caption of words.filter((w) => fuzzyMatch(w.text, 'level'))) {
+    for (const w of words) {
+      if (!/^\d{1,2}$/.test(w.text) || !overlapsX(w, caption)) continue
+      const gap = caption.bbox.y0 - w.bbox.y1
+      if (gap < -0.3 * height(caption) || gap > 3 * height(caption)) continue
+      const level = Number(w.text)
+      if (level < 1 || level > MAX_LEVEL) continue
+      if (!best || gap < best.gap) best = { level, caption, gap }
+    }
   }
-  return out as unknown as ExtractedFields
+  return best && { level: best.level, caption: best.caption }
+}
+
+/** XP bar text right of the LEVEL caption: "396,269/ 5,250,000" (the "0/4" further right is a different counter). */
+const readLevelXp = (words: OcrWord[], caption: OcrWord): ExtractedFields['levelXp'] => {
+  const text = sameRow(words, caption)
+    .filter((w) => w.bbox.x0 >= caption.bbox.x1)
+    .sort((a, b) => a.bbox.x0 - b.bbox.x0)
+    .map((w) => w.text)
+    .join(' ')
+  for (const m of text.matchAll(/([\d.,\s]+?)\s*\/\s*([\d.,]+)/g)) {
+    const current = parseNumber(m[1])
+    const required = parseNumber(m[2])
+    // Level-up requirements are at least 1,000 XP; tiny pairs are other counters
+    if (current !== null && required !== null && required >= 1000) return { current, required }
+  }
+  return null
+}
+
+/** Trainer names are 3–15 letters/digits */
+const NAME_RE = /^[A-Za-z0-9]{3,15}$/
+
+/**
+ * The trainer name is the line directly above "& <buddy>", starting at the same left edge. When the profile is
+ * scrolled, the line above "&" is the ME/FRIENDS tab bar instead, which doesn't line up, so we return null.
+ */
+const findTrainerName = (words: OcrWord[]): string | null => {
+  for (const amp of words.filter((w) => w.text.startsWith('&'))) {
+    const candidates = words.filter((w) => {
+      // Tolerance from the smaller box, so one oversized junk box (e.g. an icon read as "&") can't widen it
+      const tol = Math.min(height(amp), height(w))
+      return (
+        w !== amp &&
+        Math.abs(w.bbox.x0 - amp.bbox.x0) <= tol &&
+        w.bbox.y1 <= amp.bbox.y0 + 0.3 * tol &&
+        amp.bbox.y0 - w.bbox.y1 <= tol
+      )
+    })
+    const name = candidates
+      .map((w) => w.text.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ''))
+      .find((t) => NAME_RE.test(t))
+    if (name) return name
+  }
+  return null
+}
+
+/** Extract the profile values from OCR words. Missing / unreadable fields are null. */
+export const extractFields = (words: OcrWord[], opts: ExtractOptions = {}): ExtractedFields => {
+  const stats = {} as Record<StatKey, unknown>
+  for (const [key, spec] of Object.entries(FIELDS) as [StatKey, FieldSpec<unknown>][]) {
+    const label = findLabel(words, spec.keywords)
+    stats[key] = label ? readValue(words, label, (t) => spec.parse(t, opts)) : null
+  }
+  const level = findLevel(words)
+  return {
+    trainerName: findTrainerName(words),
+    level: level?.level ?? null,
+    levelXp: level ? readLevelXp(words, level.caption) : null,
+    ...(stats as Pick<ExtractedFields, StatKey>),
+  }
 }

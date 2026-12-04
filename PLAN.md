@@ -28,8 +28,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 2.1 `parseNumber()` / `parseDistance()` / `parseDate()` helpers + unit tests ("1,234,567", "12,345.6 km", date formats)
 - [x] 2.2 `extractFields(words)`: fuzzy-find each label, take the nearest value → typed object
 - [x] 2.3 Fixture test: OCR output of each fixture → matches `expected.json` (save OCR output as JSON so tests don't run Tesseract)
-- [ ] 2.4 Extract trainer name + level
-- [ ] 2.5 Wire it in: page shows parsed fields instead of raw text
+- [x] 2.4 Extract trainer name + level
+- [x] 2.5 Wire it in: page shows parsed fields instead of raw text
 
 ## Phase 3 — Confirm & save
 - [ ] 3.1 Confirm form: parsed values in editable inputs next to the screenshot, plus a "captured on" date (defaults to today)
@@ -83,3 +83,5 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - 2026-12-04 — 2.1: `src/parse.ts`. `parseNumber` takes any thousands separator (`,` `.` space `'`). `parseDistance`: a final `.`/`,` + 1–2 digits is the decimal mark, `mi` converted to km. `parseDate` returns ISO `YYYY-MM-DD`: 4-digit first part = Y/M/D, a part >12 decides M/D vs D/M, else `/` = M/D/Y and `-`/`.` = D/M/Y; optional explicit order for 6.3's setting. Returns null instead of guessing. 63 parser tests incl. every fixture value as displayed.
 - 2026-12-04 — 2.2: `src/extract.ts`. Labels matched by keyword (accents/case/punctuation ignored, ~1 typo per 4 letters). Row with most keyword hits wins, ties → topmost (avoids "You walked 32.3 km this week"). Value = first run of words right of the label on the same row that parses, nearest first and longest run first (skips the "(x)" button on t3). On real OCR of t1–t5: 25/25 values correct. Added `scripts/dump-ocr.ts` + `scripts/imageio.ts` ready for 2.3.
 - 2026-12-04 — 2.3: `npm run dump-ocr` saves `fixtures/<name>.ocr.json` (the app's exact OCR pipeline). `src/fixtures.test.ts` runs extractFields on each and compares with expected.json: 5/5 pass, and a deliberately wrong expected value fails. It also fails if an image lacks expected/ocr JSON. Re-run dump-ocr after changing preprocessing or Tesseract settings.
+- 2026-12-04 — 2.4: also extract `trainerName`, `level`, `levelXp`. Level = 1–2 digit number (1–80) directly above the "LEVEL" caption, which skips "…at level 66!". levelXp = `a/ b` right of the caption with b ≥ 1000 (skips the "0/4" counter); null from level 50. Name = 3–15 letters/digits on the line directly above "& <buddy>", same left edge. Alignment tolerance uses the smaller box (a 66px junk "&" on t1 pulled in "more"). Scrolled profiles (t3/t4) → null. Fixture test now checks all 8 fields: 5/5.
+- 2026-12-04 — 2.5: after OCR the page shows a "Parsed stats" table (`src/ParsedFields.tsx`; missing values shown as "not found"). Raw text, word table and box overlay toggle moved into a collapsed "Debug" section. Component test mocks Tesseract with t2's saved OCR words and checks every displayed value. Added Testing Library cleanup to test-setup (a stale render from an earlier test was getting the click). Confirmed in the browser.

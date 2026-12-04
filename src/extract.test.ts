@@ -50,7 +50,7 @@ describe('helpers', () => {
 
 describe('extractFields', () => {
   it('reads every Total Activity value', () => {
-    expect(extractFields(profile())).toEqual({
+    expect(extractFields(profile())).toMatchObject({
       distanceKm: 1505.5,
       pokemonCaught: 60733,
       pokestopsVisited: 26637,
@@ -95,6 +95,9 @@ describe('extractFields', () => {
   it('returns null for missing labels and unreadable values', () => {
     const words = stat(735, ['Pokémon', 'Caught'], ['6O,7E3'])
     expect(extractFields(words)).toEqual({
+      trainerName: null,
+      level: null,
+      levelXp: null,
       distanceKm: null,
       pokemonCaught: null,
       pokestopsVisited: null,
@@ -112,5 +115,79 @@ describe('extractFields', () => {
   it('does not read a value from the row below or above', () => {
     const words = [...row(735, 130, 'Pokémon', 'Caught'), ...row(790, 400, '26,637')]
     expect(extractFields(words).pokemonCaught).toBeNull()
+  })
+})
+
+/** A word at an explicit box */
+const at = (text: string, x0: number, y0: number, x1: number, y1: number): OcrWord => ({
+  text,
+  confidence: 95,
+  bbox: { x0, y0, x1, y1 },
+})
+
+describe('trainer name, level and level XP', () => {
+  // Shapes taken from the real OCR of t2 / t1
+  const header = (): OcrWord[] => [
+    at('ME', 156, 88, 190, 106),
+    at('PARTY', 433, 88, 506, 106),
+    at('Lilyp101', 42, 224, 172, 256),
+    at('&', 40, 266, 56, 284),
+    at('Gyarados', 64, 265, 164, 288),
+    at('47', 36, 742, 92, 778),
+    at('LEVEL', 37, 787, 93, 801),
+    at('39,774,767/', 160, 786, 296, 807),
+    at('21,000,000', 305, 787, 429, 806),
+    at('0/4', 495, 785, 533, 803),
+  ]
+
+  it('reads name, level and XP bar', () => {
+    expect(extractFields(header())).toMatchObject({
+      trainerName: 'Lilyp101',
+      level: 47,
+      levelXp: { current: 39774767, required: 21000000 },
+    })
+  })
+
+  it('no XP bar (level 50+) → levelXp null, and the "0/4" counter is not mistaken for it', () => {
+    const words = header().filter((w) => !/,/.test(w.text))
+    expect(extractFields(words)).toMatchObject({ level: 47, levelXp: null })
+  })
+
+  it('scrolled profile: the line above "& buddy" is the tab bar, so no name', () => {
+    const words = [at('ME', 156, 90, 189, 107), at('&', 39, 182, 56, 200), at('Bombirdier', 64, 181, 183, 201)]
+    expect(extractFields(words).trainerName).toBeNull()
+  })
+
+  it('name line merged with OCR junk on the buddy line ("&N—R7y") still works', () => {
+    const words = [at('ccontreras47', 40, 255, 244, 287), at('&N—R7y', 40, 295, 241, 319)]
+    expect(extractFields(words).trainerName).toBe('ccontreras47')
+  })
+
+  it('an oversized junk "&" (artwork) does not pull in a nearby word as the name', () => {
+    const words = [at('more', 367, 319, 415, 331), at('&', 479, 359, 540, 425)]
+    expect(extractFields(words).trainerName).toBeNull()
+  })
+
+  it('rejects names that are not 3–15 letters/digits', () => {
+    const words = [at('Game Mode', 40, 255, 244, 287), at('&', 40, 295, 56, 319)]
+    expect(extractFields(words).trainerName).toBeNull()
+  })
+
+  it('ignores "level" in "Unlock these rewards and more at level 66!"', () => {
+    const words = [
+      at('65', 42, 190, 155, 245),
+      at('LEVEL', 42, 245, 99, 259),
+      at('396,269/', 330, 240, 432, 263),
+      at('5,250,000', 441, 240, 550, 263),
+      at('level', 445, 314, 488, 332),
+      at('66!', 495, 314, 523, 332),
+    ]
+    expect(extractFields(words)).toMatchObject({ level: 65, levelXp: { current: 396269, required: 5250000 } })
+  })
+
+  it('rejects impossible levels and numbers not above the caption', () => {
+    expect(extractFields([at('99', 36, 742, 92, 778), at('LEVEL', 37, 787, 93, 801)]).level).toBeNull()
+    expect(extractFields([at('47', 300, 742, 356, 778), at('LEVEL', 37, 787, 93, 801)]).level).toBeNull()
+    expect(extractFields([at('47', 36, 600, 92, 636), at('LEVEL', 37, 787, 93, 801)]).level).toBeNull()
   })
 })

@@ -1,7 +1,9 @@
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useMemo } from 'react'
 import { createWorker, PSM } from 'tesseract.js'
 import { flattenWords, loadImageData, toCanvas, type OcrWord } from './ocrUtils'
 import { prepareForOcr } from './preprocess'
+import { extractFields } from './extract'
+import { ParsedFields } from './ParsedFields'
 
 /** Box colour by Tesseract confidence (0–100) */
 const confidenceColor = (c: number) => (c >= 80 ? '#2e7d32' : c >= 60 ? '#ef6c00' : '#c62828')
@@ -12,10 +14,11 @@ function App() {
   const [ocrSize, setOcrSize] = useState<{ w: number; h: number } | null>(null)
   const [ocrText, setOcrText] = useState<string>('')
   const [words, setWords] = useState<OcrWord[]>([])
-  const [showBoxes, setShowBoxes] = useState<boolean>(true)
+  const [showBoxes, setShowBoxes] = useState<boolean>(false)
   const [isProcessing, setIsProcessing] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const fields = useMemo(() => (words.length > 0 ? extractFields(words) : null), [words])
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -145,54 +148,66 @@ function App() {
               </div>
             )}
 
-            {ocrText && (
+            {fields && (
               <div style={{ marginTop: '20px' }}>
-                <h3>OCR Output</h3>
-                <pre style={{
-                  backgroundColor: '#f5f5f5',
-                  padding: '10px',
-                  borderRadius: '4px',
-                  whiteSpace: 'pre-wrap'
-                }}>
-                  {ocrText}
-                </pre>
+                <h3>Parsed stats</h3>
+                <ParsedFields fields={fields} />
               </div>
             )}
 
-            {words.length > 0 && (
-              <div style={{ marginTop: '20px' }}>
-                <h3>Words ({words.length})</h3>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={showBoxes}
-                    onChange={(e) => setShowBoxes(e.target.checked)}
-                  />{' '}
-                  Show word boxes on image
-                </label>
-                <table style={{ margin: '10px auto', borderCollapse: 'collapse', fontFamily: 'monospace' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ textAlign: 'left', padding: '2px 8px' }}>Text</th>
-                      <th style={{ textAlign: 'right', padding: '2px 8px' }}>Conf</th>
-                      <th style={{ textAlign: 'left', padding: '2px 8px' }}>Box (x0,y0 → x1,y1)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {words.map((w, i) => (
-                      <tr key={i}>
-                        <td style={{ textAlign: 'left', padding: '2px 8px' }}>{w.text}</td>
-                        <td style={{ textAlign: 'right', padding: '2px 8px', color: confidenceColor(w.confidence) }}>
-                          {Math.round(w.confidence)}
-                        </td>
-                        <td style={{ textAlign: 'left', padding: '2px 8px' }}>
-                          {w.bbox.x0},{w.bbox.y0} → {w.bbox.x1},{w.bbox.y1}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            {(ocrText || words.length > 0) && (
+              <details style={{ marginTop: '20px' }}>
+                <summary>Debug: raw OCR output</summary>
+                {ocrText && (
+                  <div style={{ marginTop: '20px' }}>
+                    <h3>OCR Output</h3>
+                    <pre style={{
+                      backgroundColor: '#f5f5f5',
+                      padding: '10px',
+                      borderRadius: '4px',
+                      whiteSpace: 'pre-wrap'
+                    }}>
+                      {ocrText}
+                    </pre>
+                  </div>
+                )}
+
+                {words.length > 0 && (
+                  <div style={{ marginTop: '20px' }}>
+                    <h3>Words ({words.length})</h3>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={showBoxes}
+                        onChange={(e) => setShowBoxes(e.target.checked)}
+                      />{' '}
+                      Show word boxes on image
+                    </label>
+                    <table style={{ margin: '10px auto', borderCollapse: 'collapse', fontFamily: 'monospace' }}>
+                      <thead>
+                        <tr>
+                          <th style={{ textAlign: 'left', padding: '2px 8px' }}>Text</th>
+                          <th style={{ textAlign: 'right', padding: '2px 8px' }}>Conf</th>
+                          <th style={{ textAlign: 'left', padding: '2px 8px' }}>Box (x0,y0 → x1,y1)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {words.map((w, i) => (
+                          <tr key={i}>
+                            <td style={{ textAlign: 'left', padding: '2px 8px' }}>{w.text}</td>
+                            <td style={{ textAlign: 'right', padding: '2px 8px', color: confidenceColor(w.confidence) }}>
+                              {Math.round(w.confidence)}
+                            </td>
+                            <td style={{ textAlign: 'left', padding: '2px 8px' }}>
+                              {w.bbox.x0},{w.bbox.y0} → {w.bbox.x1},{w.bbox.y1}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </details>
             )}
           </div>
         </div>

@@ -29,6 +29,9 @@ describe('fixtures', () => {
     it('extractFields matches expected.json', () => {
       const exp = expected[name]
       expect(extractFields(ocr[name].words)).toEqual({
+        trainerName: exp.trainerName,
+        level: exp.level,
+        levelXp: exp.levelXp,
         distanceKm: exp.distanceKm,
         pokemonCaught: exp.pokemonCaught,
         pokestopsVisited: exp.pokestopsVisited,
