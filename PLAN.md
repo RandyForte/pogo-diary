@@ -3,7 +3,7 @@
 Local-only web app: upload Pokémon GO profile screenshots → OCR in the browser → personal
 stats diary (lifetime per-day averages, change between uploads, charts). No backend; data stays on the device.
 
-**Stack:** Vite + TypeScript · Tesseract.js (OCR) · uPlot (charts) · IndexedDB (idb-keyval) · Vitest · GitHub Pages
+**Stack:** Vite + React + TypeScript · Tesseract.js (OCR) · uPlot (charts) · IndexedDB (idb-keyval) · Vitest · GitHub Pages
 
 **How to use this file:** do one step at a time. Each step should end with something you can
 run or see. Check it off, add a short note if useful, then move on.
@@ -16,13 +16,13 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 0.1 `git init`, `.gitignore`, short README with the idea + "unofficial fan tool" disclaimer
 - [x] 0.2 Scaffold Vite + TypeScript app; `npm run dev` shows a "PoGo Diary" page
 - [x] 0.3 Add Vitest with one trivial passing test (`npm test`)
-- [x] 0.4 Add sample profile screenshots to `fixtures/` (user supplies) + a `<name>.expected.json` per image with the true values
+- [~] 0.4 Add sample profile screenshots to `fixtures/` (user supplies) + a `<name>.expected.json` per image with the true values
 
 ## Phase 1 — Raw OCR (prove it can read the screen)
 - [x] 1.1 File picker on the page; show the selected screenshot
 - [x] 1.2 Run Tesseract.js on it; dump raw recognized text to the page
-- [x] 1.3 Also dump words with bounding boxes (debug view, boxes drawn over the image)
-- [x] 1.4 Try grayscale/threshold/scale preprocessing on a canvas; keep whichever reads the fixtures best
+- [ ] 1.3 Also dump words with bounding boxes (debug view, boxes drawn over the image)
+- [ ] 1.4 Try grayscale/threshold/scale preprocessing on a canvas; keep whichever reads the fixtures best
 
 ## Phase 2 — Field extraction (pure, tested)
 - [ ] 2.1 `parseNumber()` / `parseDistance()` / `parseDate()` helpers + unit tests ("1,234,567", "12,345.6 km", date formats)
@@ -73,3 +73,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Notes / log
 <!-- Short dated notes as steps are completed, e.g. "2026-12-03 — 1.2: Tesseract misreads 'XP' as 'KP' on dark bg" -->
+- 2026-12-04 — Review: reopened 0.2 (no `index.html`/`tsconfig.json`, page never loaded), 0.4 (one fixture, no `expected.json`), 1.1–1.2 (code written but untested; `tesseract.js` not installed), 1.3–1.4 (not implemented; `preprocessImage` is a stub, `mockOCR` is unused placeholder).
+- 2026-12-04 — 0.2: added `index.html` + `tsconfig.json`; installed `tesseract.js`; pinned `@testing-library/jest-dom` to ^7.0.1 (v8 needs vitest 5). `npm run build` and dev server work.
+- 2026-12-04 — 1.1: component test covers picking a file → preview + "Run OCR" button.
+- 2026-12-04 — 1.2: ran the app's Tesseract call (eng, no preprocessing) on `t1.png` in Node: every Total Activity value, level, and XP bar read correctly. Labels are slightly noisy ("Pokéstops", icon junk like "(xp", "(© start"), which 2.2's fuzzy matching will need to handle. Trainer name is hidden by the iOS "Game Mode" banner in this fixture. Confirmed working in the browser (dev server) too.
