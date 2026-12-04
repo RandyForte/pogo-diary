@@ -1,0 +1,125 @@
+// Pure data shaping for the dashboard: which trainer, tile values, "since last upload" lines, chart series.
+import { groupByTrainer, type SnapshotData } from './snapshot'
+import { type Metric, type Interval, METRICS, lifetimeRates, intervals, onePerDay } from './stats'
+
+export const METRIC_INFO: Record<Metric, { label: string; unit: string; noun: (n: number) => string; decimals: number }> = {
+  distanceKm: { label: 'Distance walked', unit: 'km', noun: () => 'km', decimals: 1 },
+  pokemonCaught: { label: 'Pokémon caught', unit: '', noun: (n) => (n === 1 ? 'catch' : 'catches'), decimals: 0 },
+  pokestopsVisited: { label: 'PokéStops visited', unit: '', noun: (n) => (n === 1 ? 'PokéStop' : 'PokéStops'), decimals: 0 },
+  totalXp: { label: 'Total XP', unit: 'XP', noun: () => 'XP', decimals: 0 },
+}
+
+/** Full number with separators, e.g. 12,592.1 */
+export const fmtFull = (n: number, decimals = 0) =>
+  n.toLocaleString(undefined, { maximumFractionDigits: decimals, minimumFractionDigits: 0 })
+
+/** Compact for big numbers (139.8M, 288.9K); full below 100,000 */
+export const fmtCompact = (n: number, decimals = 0) =>
+  Math.abs(n) >= 100_000
+    ? n.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+    : fmtFull(n, decimals)
+
+/** A per-day rate: 1 decimal under 10, whole numbers above, compact when large */
+export const fmtRate = (n: number) =>
+  Math.abs(n) < 10 ? fmtFull(n, 1) : fmtCompact(Math.round(n))
+
+/** "2026-01-08" → "Jan 8, 2026" (local, no time-zone shift) */
+export const fmtDate = (iso: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, opts)
+}
+
+/** ISO date → uPlot x value (seconds at local midnight, so axis labels show the same calendar day) */
+export const toChartTime = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).getTime() / 1000
+}
+
+// ── 5.5 Trainers ────────────────────────────────────────────────────────────
+
+/** Trainer groups, most recently updated first (that one is the default selection) */
+export const trainersByRecency = <S extends SnapshotData>(snapshots: S[]) =>
+  groupByTrainer(snapshots).sort((a, b) =>
+    b.snapshots[b.snapshots.length - 1].capturedOn.localeCompare(a.snapshots[a.snapshots.length - 1].capturedOn),
+  )
+
+// ── 5.1 Stat tiles ──────────────────────────────────────────────────────────
+
+export interface Tile {
+  metric: Metric
+  label: string
+  total: number
+  /** Display value, compact when large */
+  value: string
+  perDay: number
+  /** "≈ 20.2 per day since Jul 14, 2016" */
+  sub: string
+}
+
+export const statTiles = (latest: SnapshotData): Tile[] => {
+  const { perDay } = lifetimeRates(latest)
+  return METRICS.map((metric) => {
+    const info = METRIC_INFO[metric]
+    const unit = info.unit ? ` ${info.unit}` : ''
+    return {
+      metric,
+      label: info.label,
+      total: latest[metric],
+      value: `${fmtCompact(latest[metric], info.decimals)}${unit}`,
+      perDay: perDay[metric],
+      sub: `${fmtRate(perDay[metric])}${unit} per day since ${fmtDate(latest.startDate)}`,
+    }
+  })
+}
+
+// ── 5.2 Since last upload ───────────────────────────────────────────────────
+
+export interface SinceLastLine {
+  metric: Metric
+  /** "+4,012 catches in 7 days" */
+  text: string
+  /** "3.1× your average", or null if there's no average to compare with */
+  comparison: string | null
+}
+
+/** The latest interval, phrased per metric; null with fewer than two upload days */
+export const sinceLastUpload = (snapshots: SnapshotData[]): { interval: Interval; lines: SinceLastLine[] } | null => {
+  const ivs = intervals(snapshots)
+  const iv = ivs[ivs.length - 1]
+  if (!iv) return null
+  const days = `${iv.days} ${iv.days === 1 ? 'day' : 'days'}`
+  return {
+    interval: iv,
+    lines: METRICS.map((metric) => {
+      const info = METRIC_INFO[metric]
+      const d = iv.delta[metric]
+      const sign = d > 0 ? '+' : d < 0 ? '−' : '±'
+      const amount = fmtCompact(Math.abs(d), info.decimals)
+      const ratio = iv.vsLifetime[metric]
+      return {
+        metric,
+        text: `${sign}${amount} ${info.noun(Math.abs(d))} in ${days}`,
+        comparison: ratio === null ? null : `${ratio.toFixed(ratio < 10 ? 1 : 0)}× your average`,
+      }
+    }),
+  }
+}
+
+// ── 5.3 / 5.4 Chart series ──────────────────────────────────────────────────
+
+/** Cumulative totals over time: one point per upload day */
+export const cumulativeSeries = (snapshots: SnapshotData[], metric: Metric) => {
+  const list = onePerDay(snapshots)
+  return { x: list.map((s) => toChartTime(s.capturedOn)), y: list.map((s) => s[metric]), dates: list.map((s) => s.capturedOn) }
+}
+
+/**
+ * Per-day rate for each interval as a step line: each interval's rate is held from its start to its end.
+ * Points are at interval starts, plus the last interval's end repeating its rate so the final step has width.
+ */
+export const rateSeries = (ivs: Interval[], metric: Metric) => {
+  if (ivs.length === 0) return { x: [], y: [] }
+  const x = [...ivs.map((iv) => toChartTime(iv.from.capturedOn)), toChartTime(ivs[ivs.length - 1].to.capturedOn)]
+  const y = [...ivs.map((iv) => iv.perDay[metric]), ivs[ivs.length - 1].perDay[metric]]
+  return { x, y }
+}

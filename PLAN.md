@@ -45,12 +45,12 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 4.4 XP pace → estimated days to next level (level XP table) + tests
 
 ## Phase 5 — Dashboard
-- [ ] 5.1 Stat tiles: totals + lifetime per-day for each metric
-- [ ] 5.2 "Since last upload" card ("+4,012 catches in 7 days — 3.1× your average")
-- [ ] 5.3 Cumulative line chart per metric (uPlot)
-- [ ] 5.4 Per-interval rate step chart, highlighting best/worst periods
-- [ ] 5.5 Trainer switcher (if more than one trainer)
-- [ ] 5.6 Note in the UI: rates are averaged over each gap between uploads
+- [x] 5.1 Stat tiles: totals + lifetime per-day for each metric
+- [x] 5.2 "Since last upload" card ("+4,012 catches in 7 days — 3.1× your average")
+- [x] 5.3 Cumulative line chart per metric (uPlot)
+- [x] 5.4 Per-interval rate step chart, highlighting best/worst periods
+- [x] 5.5 Trainer switcher (if more than one trainer)
+- [x] 5.6 Note in the UI: rates are averaged over each gap between uploads
 
 ## Phase 6 — Data safety & settings
 - [ ] 6.1 Export all data to JSON file
@@ -96,4 +96,12 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   - 4.2 `intervals`: delta, per-day, and × lifetime average *as of the interval's start*. Same-day re-uploads collapse to the reading with most XP (`onePerDay`), so there are no 0-day intervals. vsLifetime is null if that average is 0.
   - 4.3 `bestWorst`: highest/lowest per-day interval for each metric; ties → earlier interval.
   - 4.4 `levelEta`: **changed from the plan**, uses the on-screen "current / needed" XP bar instead of a hard-coded level XP table (the newer levels' requirements aren't reliably known and change with game updates). Rate = latest interval's XP/day, or lifetime average with one snapshot. Also reports `xp-done` (only level-up tasks left, e.g. t2), `no-target` (no bar), `no-pace` (no XP gained).
+- 2026-12-04 — Phase 5 (built together; confirmed in the browser). `src/Dashboard.tsx` + `src/dashboardData.ts` (pure, tested) + `src/charts/`. Followed the dataviz skill: one series per chart in categorical slot 1 (#257de0, validated), no legend (title names it), one chart per metric (no dual axes), 2px lines, 8px ringed dots, solid hairline grid, crosshair tooltip via textContent, a data table under every chart. Light mode only (the app has no dark theme yet).
+  - 5.1 Stat tiles: compact total (full value on hover and in tables) + lifetime per-day.
+  - 5.2 "Since last upload" card: "+700 catches in 7 days · 3.7× your average". Also a next-level line from 4.4's `levelEta`.
+  - 5.3 Cumulative line (area wash) per metric.
+  - 5.4 Per-day step chart per metric, best period shaded blue wash, slowest grey wash, named in a caption (not colour alone), lifetime average as a labelled solid hairline. Highlights only with 2+ intervals.
+  - 5.5 Trainer `<select>` when 2+ trainers; defaults to the most recently updated.
+  - 5.6 Note under the charts: rates are averaged over each gap between uploads.
+  - Tests: uPlot is replaced by a recording stand-in in test-setup (jsdom has no canvas/matchMedia), so tests check the data each chart gets, not pixels.
 

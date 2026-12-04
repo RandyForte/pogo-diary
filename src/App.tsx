@@ -7,6 +7,7 @@ import { type Snapshot, type SnapshotData, formFromFields, formFromSnapshot } fr
 import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot } from './storage'
 import { SnapshotForm } from './SnapshotForm'
 import { SnapshotList } from './SnapshotList'
+import { Dashboard } from './Dashboard'
 
 /** Box colour by Tesseract confidence (0–100) */
 const confidenceColor = (c: number) => (c >= 80 ? '#2e7d32' : c >= 60 ? '#ef6c00' : '#c62828')
@@ -270,6 +271,12 @@ function App() {
               )}
             </details>
           )}
+        </div>
+      )}
+
+      {snapshots.length > 0 && (
+        <div style={{ marginTop: 32 }}>
+          <Dashboard snapshots={snapshots} />
         </div>
       )}
 

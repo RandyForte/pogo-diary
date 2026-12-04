@@ -12,3 +12,12 @@ body {
   text-align: center;
   padding: 20px;
 }
+/* Chart / stat surface: white on the grey page, hairline ring (dataviz palette chrome) */
+.card {
+  background: #ffffff;
+  border: 1px solid rgba(11, 11, 11, 0.10);
+  border-radius: 8px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  min-width: 0;
+}

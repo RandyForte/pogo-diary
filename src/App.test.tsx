@@ -98,6 +98,7 @@ describe('App', () => {
     const group = screen.getByRole('region', { name: 'Snapshots for Lilyp101' })
     expect(within(group).getByText(todayIso())).toBeTruthy()
     expect(within(group).getByText((66369).toLocaleString())).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Dashboard' })).toBeTruthy()
 
     unmount()
     render(<App />)
@@ -134,7 +135,8 @@ describe('App', () => {
     const edit = screen.getByRole('region', { name: 'Edit snapshot' })
     fireEvent.change(within(edit).getByLabelText('Pokémon caught'), { target: { value: '66,500' } })
     fireEvent.click(within(edit).getByRole('button', { name: 'Save changes' }))
-    expect(await screen.findByText((66500).toLocaleString())).toBeTruthy()
+    const saved66500 = await within(screen.getByRole('region', { name: 'Saved snapshots' })).findByText((66500).toLocaleString())
+    expect(saved66500).toBeTruthy()
     expect(await listSnapshots()).toEqual([{ ...saved, pokemonCaught: 66500 }])
 
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
