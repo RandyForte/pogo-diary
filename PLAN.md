@@ -58,10 +58,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 6.3 Settings: date format (M/D vs D/M), units (km/mi), clear all data
 
 ## Phase 7 — Ship
-- [~] 7.1 Upload several screenshots at once + paste-from-clipboard + drag-and-drop
-- [~] 7.2 Mobile layout pass (most uploads will come from phones)
-- [~] 7.3 GitHub Pages deploy via GitHub Action; verify OCR worker/traineddata load under the base path
-- [~] 7.4 Footer disclaimer: unofficial, not affiliated with Niantic / Scopely / Nintendo / The Pokémon Company
+- [x] 7.1 Upload several screenshots at once + paste-from-clipboard + drag-and-drop
+- [x] 7.2 Mobile layout pass (most uploads will come from phones)
+- [x] 7.3 GitHub Pages deploy via GitHub Action; verify OCR worker/traineddata load under the base path
+- [x] 7.4 Footer disclaimer: unofficial, not affiliated with Niantic / Scopely / Nintendo / The Pokémon Company
 
 ## Later / ideas (unscheduled)
 - Milestone badges, "Year in review" shareable image card
@@ -109,11 +109,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   - 6.2 Import: file-level checks (JSON, app marker, not from a newer version); each record shape-checked and unreadable ones skipped; merge never overwrites. Duplicates = same id, or same trainer + day + total XP. Reports added / duplicate / unreadable counts.
   - 6.3 Settings in localStorage (`src/settings.tsx`, React context). Screenshot date format (auto / M/D/Y / D/M/Y) feeds `extractFields`. Distance unit km/mi: **storage stays km**; the dashboard converts once up front (`inDisplayUnit`), the list/form convert on display, and the form's typed distance is read in the chosen unit (`parseDistance` default unit). "Delete all data" asks first.
   - Also: shared strict `isIsoDate` (Date.parse accepted 2026-02-30); tests got an in-memory localStorage because Node 25's experimental global one shadows jsdom's.
-- 2026-12-04 — Phase 7 (7.1/7.2/7.4 built; waiting on a look in the browser, incl. a phone):
+- 2026-12-04 — Phase 7 (confirmed on the live site, desktop + phone):
   - 7.1 Screenshot queue: picker takes several files, paste (images only; text pastes untouched), drag-and-drop anywhere with an overlay. OCR runs automatically, one at a time, on one reused Tesseract worker (`src/ocr.ts`); confirm form shows "(1 of N)" with Save / Skip and thumbnails of what's next. Removed the "Run OCR" button. Split out `ScreenshotPreview` and `OcrDebug`.
   - 7.2 Mobile: 44px buttons, 16px inputs (no iOS focus zoom), grids use `minmax(min(…, 100%), 1fr)` so nothing is wider than a 320px phone, form has no fixed min-width, tighter padding under 600px.
   - 7.4 Footer: unofficial fan tool, not affiliated with Niantic / Scopely / Nintendo / The Pokémon Company / Game Freak; screenshots read on device, nothing uploaded.
   - Note for 7.3: Tesseract loads its worker, WASM core and `eng` language data from the jsDelivr CDN by default (screenshots never leave the device, but the CDN sees the request).
 - 2026-12-04 — 7.3 prep: Tesseract worker + 3 LSTM cores (relaxed-SIMD / SIMD / plain) + `eng` 4.0.0_best_int data copied into `public/tesseract/` by `scripts/copy-tesseract-assets.mjs` (predev/prebuild; gitignored; ~15 MB), `ocr.ts` points at them with absolute URLs under `BASE_URL`. Vite `base` = `/pogo-diary/` in production mode (build + preview); `isPreview` isn't set by Vite 4.5, so mode is the signal. Checked with `vite preview`: index, JS, CSS and all 5 Tesseract files return 200 under /pogo-diary/. Workflow `.github/workflows/deploy.yml`: Node 24, npm ci, tsc, tests, build, Pages deploy. Decided: public repo; fixtures t2–t5 published as-is (user's call).
-- 2026-12-04 — 7.3 published: public repo https://github.com/RandyForte/pogo-diary, Pages (Actions build) at https://randyforte.github.io/pogo-diary/. First workflow run green (build 25s incl. tsc + tests, deploy 9s). Live check: index, JS, CSS and all 5 Tesseract files 200 under /pogo-diary/. Waiting on a real OCR run on the live site (desktop + phone). Note: deploy-pages@v4 targets Node 20 (deprecated; GitHub forces Node 24): bump when a newer major is out.
+- 2026-12-04 — 7.3 published: public repo https://github.com/RandyForte/pogo-diary, Pages (Actions build) at https://randyforte.github.io/pogo-diary/. First workflow run green (build 25s incl. tsc + tests, deploy 9s). Live check: index, JS, CSS and all 5 Tesseract files 200 under /pogo-diary/. Confirmed working on the live site (desktop + phone). Note: deploy-pages@v4 targets Node 20 (deprecated; GitHub forces Node 24): bump when a newer major is out.
 
