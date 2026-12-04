@@ -16,7 +16,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 0.1 `git init`, `.gitignore`, short README with the idea + "unofficial fan tool" disclaimer
 - [x] 0.2 Scaffold Vite + TypeScript app; `npm run dev` shows a "PoGo Diary" page
 - [x] 0.3 Add Vitest with one trivial passing test (`npm test`)
-- [~] 0.4 Add sample profile screenshots to `fixtures/` (user supplies) + a `<name>.expected.json` per image with the true values
+- [x] 0.4 Add sample profile screenshots to `fixtures/` (user supplies) + a `<name>.expected.json` per image with the true values
 
 ## Phase 1 — Raw OCR (prove it can read the screen)
 - [x] 1.1 File picker on the page; show the selected screenshot
@@ -78,3 +78,4 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - 2026-12-04 — 1.1: component test covers picking a file → preview + "Run OCR" button.
 - 2026-12-04 — 1.2: ran the app's Tesseract call (eng, no preprocessing) on `t1.png` in Node: every Total Activity value, level, and XP bar read correctly. Labels are slightly noisy ("Pokéstops", icon junk like "(xp", "(© start"), which 2.2's fuzzy matching will need to handle. Trainer name is hidden by the iOS "Game Mode" banner in this fixture. Confirmed working in the browser (dev server) too.
 - 2026-12-04 — 1.3: `flattenWords()` (tested) turns Tesseract blocks into `{text, confidence, bbox}`; v7 needs `recognize(img, {}, { blocks: true })`. SVG overlay (viewBox = natural image size) draws boxes coloured by confidence, plus a word table. On `t1.png`: 86 words, all stat values ≥ 95% confidence, boxes match the image. Removed unused `mockOCR`. Confirmed in the browser.
+- 2026-12-04 — 0.4: added t2–t5 (public Reddit screenshots: 4 resolutions, Valor/Instinct backgrounds, European number/date format in t3, level-50 no-XP-bar in t3/t4, names visible in t2/t5) + `expected.json` for all 5, transcribed by eye. Baseline OCR (no preprocessing): 32/35 values found. All 3 misses are the big coloured level number (red on pink, yellow on cream), a target for 1.4.

@@ -1,0 +1,12 @@
+{
+  "trainerName": null,
+  "level": 50,
+  "levelXp": null,
+  "distanceKm": 24822.7,
+  "pokemonCaught": 561931,
+  "pokestopsVisited": 206345,
+  "totalXp": 528727932,
+  "startDate": "2016-07-06",
+  "dateFormat": "M/D/Y",
+  "notes": "Scrolled so name hidden; level 50 has no XP bar; 7/6/2016 is ambiguous alone (game launch date implies M/D)"
+}

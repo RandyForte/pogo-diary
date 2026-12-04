@@ -1,0 +1,15 @@
+{
+  "trainerName": null,
+  "level": 65,
+  "levelXp": {
+    "current": 396269,
+    "required": 5250000
+  },
+  "distanceKm": 1505.5,
+  "pokemonCaught": 60733,
+  "pokestopsVisited": 26637,
+  "totalXp": 54999269,
+  "startDate": "2026-08-07",
+  "dateFormat": "M/D/Y",
+  "notes": "iOS Game Mode banner hides trainer name"
+}
