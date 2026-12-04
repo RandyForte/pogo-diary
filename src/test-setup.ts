@@ -1,4 +1,5 @@
 // This file is executed before each test file
+import 'fake-indexeddb/auto' // IndexedDB for jsdom
 import { afterEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
 

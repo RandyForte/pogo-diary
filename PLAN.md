@@ -32,11 +32,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 2.5 Wire it in: page shows parsed fields instead of raw text
 
 ## Phase 3 — Confirm & save
-- [ ] 3.1 Confirm form: parsed values in editable inputs next to the screenshot, plus a "captured on" date (defaults to today)
-- [ ] 3.2 Save confirmed snapshot to IndexedDB; list saved snapshots below
-- [ ] 3.3 Edit / delete a saved snapshot
-- [ ] 3.4 Group snapshots by trainer name (supports alt accounts)
-- [ ] 3.5 Sanity warnings: total went down, start date changed, implausible rate (warn, don't block)
+- [x] 3.1 Confirm form: parsed values in editable inputs next to the screenshot, plus a "captured on" date (defaults to today)
+- [x] 3.2 Save confirmed snapshot to IndexedDB; list saved snapshots below
+- [x] 3.3 Edit / delete a saved snapshot
+- [x] 3.4 Group snapshots by trainer name (supports alt accounts)
+- [x] 3.5 Sanity warnings: total went down, start date changed, implausible rate (warn, don't block)
 
 ## Phase 4 — Stats (pure, tested)
 - [ ] 4.1 Lifetime per-day rates (total ÷ days since start date) + tests
@@ -85,3 +85,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - 2026-12-04 — 2.3: `npm run dump-ocr` saves `fixtures/<name>.ocr.json` (the app's exact OCR pipeline). `src/fixtures.test.ts` runs extractFields on each and compares with expected.json: 5/5 pass, and a deliberately wrong expected value fails. It also fails if an image lacks expected/ocr JSON. Re-run dump-ocr after changing preprocessing or Tesseract settings.
 - 2026-12-04 — 2.4: also extract `trainerName`, `level`, `levelXp`. Level = 1–2 digit number (1–80) directly above the "LEVEL" caption, which skips "…at level 66!". levelXp = `a/ b` right of the caption with b ≥ 1000 (skips the "0/4" counter); null from level 50. Name = 3–15 letters/digits on the line directly above "& <buddy>", same left edge. Alignment tolerance uses the smaller box (a 66px junk "&" on t1 pulled in "more"). Scrolled profiles (t3/t4) → null. Fixture test now checks all 8 fields: 5/5.
 - 2026-12-04 — 2.5: after OCR the page shows a "Parsed stats" table (`src/ParsedFields.tsx`; missing values shown as "not found"). Raw text, word table and box overlay toggle moved into a collapsed "Debug" section. Component test mocks Tesseract with t2's saved OCR words and checks every displayed value. Added Testing Library cleanup to test-setup (a stale render from an earlier test was getting the click). Confirmed in the browser.
+- 2026-12-04 — Phase 3 (built together; confirmed in the browser):
+  - 3.1 `SnapshotForm`: OCR values in editable inputs beside the screenshot (now max 360px wide), "captured on" defaults to today (local date). Numbers can be typed with separators. Required fields block saving; level XP optional (both or neither). Empty inputs have an orange border so missed fields stand out. Replaced the read-only ParsedFields table.
+  - 3.2 `src/storage.ts` (idb-keyval, store `pogo-diary`/`snapshots`, key = random UUID). Saved snapshots listed below; survives reload. Tests use `fake-indexeddb`.
+  - 3.3 Edit (same form, keeps id/createdAt) and Delete (asks first).
+  - 3.4 `groupByTrainer`: case-insensitive, one table per trainer, oldest first, shows the latest spelling.
+  - 3.5 `sanityWarnings` (shown live in the form, never blocks): a total went down / is higher than a later snapshot, level went down, start date differs, same-day duplicate, captured-on in the future or before start date, implausible per-day rise (>200 km, 10k catches, 5k stops, 20M XP).
+
