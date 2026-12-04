@@ -2,6 +2,8 @@
 
 An unofficial fan tool for Pokémon GO players to track their stats over time.
 
+**Live:** https://randyforte.github.io/pogo-diary/
+
 Upload Pokémon GO profile screenshots → the app reads them in your browser (OCR) → a personal stats diary: lifetime
 per-day averages, change between uploads, best and slowest periods, and charts. There is no backend: screenshots are
 read on your device and snapshots are stored only in your browser (export a backup from **Settings & data**).
