@@ -61,7 +61,7 @@ export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
         {fmtDate(latest.startDate)}
       </p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: 12 }}>
         {tiles.map((t) => (
           <div key={t.metric} className="card" style={{ textAlign: 'left' }} aria-label={t.label} role="group">
             <div style={{ color: CHART.textSecondary, fontSize: '0.9em' }}>{t.label}</div>
@@ -95,7 +95,7 @@ export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12, marginTop: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 12, marginTop: 12 }}>
         {METRICS.map((m) => (
           <MetricCard key={m} metric={m} snapshots={list} ivs={ivs} unit={unit} />
         ))}

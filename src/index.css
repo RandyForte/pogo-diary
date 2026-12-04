@@ -21,3 +21,138 @@ body {
   box-sizing: border-box;
   min-width: 0;
 }
+
+/* ── Controls: comfortable touch targets; 16px inputs stop iOS zooming on focus ── */
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 1rem;
+  border-radius: 8px;
+  border: 1px solid #c2c2c2;
+  background: #ffffff;
+  color: #191919;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: #f0f0f0;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button[type='submit'] {
+  background: #257de0;
+  border-color: #257de0;
+  color: #ffffff;
+}
+button[type='submit']:hover:not(:disabled) {
+  background: #1b64be;
+}
+input,
+select {
+  font-size: 16px;
+  min-height: 40px;
+}
+
+.muted {
+  color: #666666;
+  font-weight: normal;
+}
+
+/* ── Adding screenshots ── */
+.add-zone {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 16px;
+  border: 2px dashed #c2c2c2;
+  border-radius: 12px;
+  background: #ffffff;
+}
+.add-hint {
+  margin-top: 6px;
+  color: #666666;
+  font-size: 0.9em;
+}
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37, 125, 224, 0.12);
+  border: 4px dashed #257de0;
+  font-size: 1.5em;
+  color: #0e3d7e;
+  pointer-events: none;
+}
+.banner {
+  max-width: 600px;
+  margin: 10px auto;
+  padding: 10px;
+  border-radius: 8px;
+}
+.banner-ok {
+  background: #e8f5e9;
+}
+.banner-error {
+  background: #ffe6e6;
+  color: #c62828;
+}
+
+/* ── Reviewing a screenshot ── */
+.review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  justify-content: center;
+  align-items: flex-start;
+}
+.review-side {
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+.queue {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  justify-content: center;
+  margin-top: 16px;
+  padding-bottom: 4px;
+}
+.queue-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.8em;
+  flex: none;
+}
+.queue-item img {
+  width: 56px;
+  height: 112px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 6px;
+  border: 1px solid rgba(11, 11, 11, 0.1);
+}
+
+.footer {
+  max-width: 600px;
+  margin: 40px auto 0;
+  color: #666666;
+  font-size: 0.8em;
+}
+
+/* ── Phones ── */
+@media (max-width: 600px) {
+  .app {
+    padding: 12px;
+  }
+  h1 {
+    font-size: 1.6em;
+    margin: 8px 0;
+  }
+  .card {
+    padding: 10px;
+  }
+}

@@ -36,10 +36,11 @@ interface Props {
   submitLabel: string
   onSubmit: (data: SnapshotData) => Promise<void> | void
   onCancel?: () => void
+  cancelLabel?: string
 }
 
 /** Editable values before saving. Errors block saving; warnings don't. */
-export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel }: Props) {
+export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel, cancelLabel = 'Cancel' }: Props) {
   const id = useId()
   const unit = useSettings().settings.distanceUnit
   const [values, setValues] = useState<FormValues>(initial)
@@ -62,7 +63,7 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel 
   }
 
   return (
-    <form onSubmit={submit} noValidate style={{ textAlign: 'left', minWidth: 280, maxWidth: 420 }}>
+    <form onSubmit={submit} noValidate style={{ textAlign: 'left', width: '100%', maxWidth: 420 }}>
       {FIELDS.map(({ key, label, type, inputMode, hint }) => (
         <div key={key} style={{ marginBottom: 8 }}>
           <label htmlFor={`${id}-${key}`} style={{ display: 'block', fontSize: '0.9em' }}>
@@ -113,7 +114,7 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel 
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} disabled={saving}>
-            Cancel
+            {cancelLabel}
           </button>
         )}
       </div>

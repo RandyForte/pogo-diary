@@ -36,15 +36,17 @@ vi.mock('./ocrUtils', async (importActual) => ({
   toCanvas: () => ({}),
 }))
 
-const pickFile = (container: HTMLElement) => {
-  const input = container.querySelector('input[type="file"]') as HTMLInputElement
-  const file = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' })
-  fireEvent.change(input, { target: { files: [file] } })
+const png = (name = 'shot.png') => new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' })
+
+const pickFile = (container: HTMLElement, files: File[] = [png()]) => {
+  const input = container.querySelector('input[type="file"][multiple]') as HTMLInputElement
+  fireEvent.change(input, { target: { files } })
 }
 
+/** Add a screenshot; OCR starts on its own */
 const runOcr = async (container: HTMLElement) => {
   pickFile(container)
-  fireEvent.click(await screen.findByRole('button', { name: 'Run OCR' }))
+  await screen.findByRole('region', { name: 'Confirm snapshot' })
 }
 
 describe('App', () => {
@@ -66,7 +68,77 @@ describe('App', () => {
 
     const img = (await screen.findByAltText('Selected Pokémon GO screenshot')) as HTMLImageElement
     expect(img.src).toMatch(/^data:image\/png;base64,/)
-    expect(screen.getByRole('button', { name: 'Run OCR' })).toBeTruthy()
+    // OCR runs without a button press
+    expect(await screen.findByRole('region', { name: 'Confirm snapshot' })).toBeTruthy()
+  })
+
+  describe('adding screenshots (7.1)', () => {
+    it('queues several screenshots and confirms them one at a time', async () => {
+      const { container } = render(<App />)
+      pickFile(container, [png('a.png'), png('b.png'), png('c.png')])
+
+      expect(await screen.findByRole('heading', { name: /^Check screenshot\s*\(1 of 3\)$/ })).toBeTruthy()
+      expect(within(screen.getByRole('list', { name: 'Up next' })).getAllByRole('listitem')).toHaveLength(2)
+
+      // Save the first, skip the second, save the third
+      const form = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      fireEvent.click(within(form).getByRole('button', { name: 'Save snapshot' }))
+      expect(await screen.findByText(`Saved snapshot for Lilyp101 on ${todayIso()}. 2 more screenshots to check.`)).toBeTruthy()
+      expect(await screen.findByRole('heading', { name: /^Check screenshot\s*\(1 of 2\)$/ })).toBeTruthy()
+
+      const second = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      fireEvent.click(within(second).getByRole('button', { name: 'Skip' }))
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Check screenshot' })).toBeTruthy())
+
+      const third = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      fireEvent.change(within(third).getByLabelText('Captured on'), { target: { value: '2025-07-01' } })
+      fireEvent.click(within(third).getByRole('button', { name: 'Save snapshot' }))
+      expect(await screen.findByText('Saved snapshot for Lilyp101 on 2025-07-01.')).toBeTruthy()
+      expect(screen.queryByRole('region', { name: 'Screenshot to check' })).toBeNull()
+      expect(await listSnapshots()).toHaveLength(2)
+    })
+
+    it('ignores non-image files and says so', async () => {
+      const { container } = render(<App />)
+      pickFile(container, [new File(['hi'], 'notes.txt', { type: 'text/plain' })])
+      expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Those files are not images. Add screenshots (PNG or JPEG).')
+    })
+
+    it('adds a pasted screenshot', async () => {
+      render(<App />)
+      const paste = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+      paste.clipboardData = { files: [png()] }
+      window.dispatchEvent(paste)
+      expect(await screen.findByRole('region', { name: 'Confirm snapshot' })).toBeTruthy()
+      expect(paste.defaultPrevented).toBe(true)
+    })
+
+    it('leaves ordinary text pastes alone', () => {
+      render(<App />)
+      const paste = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+      paste.clipboardData = { files: [] }
+      window.dispatchEvent(paste)
+      expect(paste.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('region', { name: 'Screenshot to check' })).toBeNull()
+    })
+
+    it('adds dropped screenshots, with an overlay while dragging', async () => {
+      const { container } = render(<App />)
+      const app = container.querySelector('.app')!
+      const dataTransfer = { types: ['Files'], files: [png('a.png'), png('b.png')] }
+      fireEvent.dragEnter(app, { dataTransfer })
+      expect(screen.getByText('Drop screenshots to add them')).toBeTruthy()
+      fireEvent.drop(app, { dataTransfer })
+      expect(screen.queryByText('Drop screenshots to add them')).toBeNull()
+      expect(await screen.findByRole('heading', { name: /^Check screenshot\s*\(1 of 2\)$/ })).toBeTruthy()
+    })
+  })
+
+  it('shows the unofficial fan tool disclaimer (7.4)', () => {
+    render(<App />)
+    const footer = screen.getByRole('contentinfo')
+    expect(footer.textContent).toContain('unofficial fan tool')
+    expect(footer.textContent).toContain('Niantic, Scopely, Nintendo, The Pokémon Company or Game Freak')
   })
 
   it('runs OCR and pre-fills the confirm form, with raw output tucked into a debug section', async () => {

@@ -1,7 +1,5 @@
-import React, { useState, useRef, useMemo, useEffect } from 'react'
-import { createWorker, PSM } from 'tesseract.js'
-import { flattenWords, loadImageData, toCanvas, type OcrWord } from './ocrUtils'
-import { prepareForOcr } from './preprocess'
+import { useState, useRef, useMemo, useEffect, type DragEvent } from 'react'
+import { recognizeScreenshot, type OcrResult } from './ocr'
 import { extractFields } from './extract'
 import { type Snapshot, type SnapshotData, formFromFields, formFromSnapshot } from './snapshot'
 import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot } from './storage'
@@ -9,32 +7,50 @@ import { SnapshotForm } from './SnapshotForm'
 import { SnapshotList } from './SnapshotList'
 import { Dashboard } from './Dashboard'
 import { DataPanel } from './DataPanel'
+import { ScreenshotPreview } from './ScreenshotPreview'
+import { OcrDebug } from './OcrDebug'
 import { SettingsProvider, useSettings } from './settings'
 
-/** Box colour by Tesseract confidence (0–100) */
-const confidenceColor = (c: number) => (c >= 80 ? '#2e7d32' : c >= 60 ? '#ef6c00' : '#c62828')
+/** A screenshot waiting to be read and confirmed */
+interface QueueItem {
+  id: string
+  name: string
+  dataUrl: string
+  status: 'waiting' | 'reading' | 'ready' | 'error'
+  result?: OcrResult
+}
+
+let nextId = 0
+
+const readAsDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+
+const imagesOnly = (files: Iterable<File>) => [...files].filter((f) => f.type.startsWith('image/'))
 
 function AppMain() {
   const { settings } = useSettings()
-  const [selectedImage, setSelectedImage] = useState<string | null>(null)
-  /** Size of the preprocessed image OCR ran on; word boxes are in these pixel coordinates */
-  const [ocrSize, setOcrSize] = useState<{ w: number; h: number } | null>(null)
-  const [ocrText, setOcrText] = useState<string>('')
-  const [words, setWords] = useState<OcrWord[]>([])
-  /** Bumped on each OCR run so the confirm form re-initialises from the new results */
-  const [ocrRun, setOcrRun] = useState(0)
+  const [queue, setQueue] = useState<QueueItem[]>([])
   const [showBoxes, setShowBoxes] = useState<boolean>(false)
-  const [isProcessing, setIsProcessing] = useState<boolean>(false)
+  const [dragging, setDragging] = useState(false)
+  const dragDepth = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [snapshots, setSnapshots] = useState<Snapshot[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const fields = useMemo(
-    () => (words.length > 0 ? extractFields(words, { dateOrder: settings.dateFormat }) : null),
-    [words, settings.dateFormat],
-  )
   const editing = snapshots.find((s) => s.id === editingId) ?? null
+
+  /** The screenshot being confirmed is always the first in the queue */
+  const current = queue[0] ?? null
+  const fields = useMemo(
+    () => (current?.result ? extractFields(current.result.words, { dateOrder: settings.dateFormat }) : null),
+    [current?.result, settings.dateFormat],
+  )
 
   const reloadSnapshots = async () => {
     try {
@@ -49,81 +65,88 @@ function AppMain() {
     void reloadSnapshots()
   }, [])
 
-  const resetScreenshot = () => {
-    setSelectedImage(null)
-    setOcrSize(null)
-    setOcrText('')
-    setWords([])
-    if (fileInputRef.current) fileInputRef.current.value = ''
-  }
+  // ── 7.1 Adding screenshots: picker (multiple), paste, drag-and-drop ──────
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file) {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        setSelectedImage(e.target?.result as string)
-        setOcrSize(null)
-        setOcrText('')
-        setWords([])
-        setError(null)
-        setNotice(null)
-      }
-      reader.readAsDataURL(file)
+  const addFiles = async (files: Iterable<File>) => {
+    const images = imagesOnly(files)
+    if (images.length === 0) {
+      setError('Those files are not images. Add screenshots (PNG or JPEG).')
+      return
     }
-  }
-
-  const handleButtonClick = () => {
-    fileInputRef.current?.click()
-  }
-
-  const processOCR = async () => {
-    if (!selectedImage) return
-
-    setIsProcessing(true)
     setError(null)
-
+    setNotice(null)
     try {
-      // Create a worker for Tesseract.js
-      const worker = await createWorker('eng', 1, {
-        logger: (m) => console.log(m),
-      })
-
-      // Sparse-text mode finds scattered labels/values (incl. the big level number) far better
-      // than the default page layout analysis; see scripts/compare-preprocessing.ts
-      await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT })
-
-      // Downscale + darkest-channel grayscale before OCR
-      const prepared = prepareForOcr(await loadImageData(selectedImage))
-
-      // Process the image with OCR
-      // blocks: true is needed in tesseract.js v6+ to get per-word bounding boxes
-      const result = await worker.recognize(toCanvas(prepared), {}, { text: true, blocks: true })
-
-      // Set the OCR text and words to display
-      setOcrSize({ w: prepared.width, h: prepared.height })
-      setOcrText(result.data.text)
-      setWords(flattenWords(result.data.blocks))
-      setOcrRun((n) => n + 1)
-
-      // Clean up the worker
-      await worker.terminate()
+      const items = await Promise.all(
+        images.map(
+          async (f): Promise<QueueItem> => ({ id: `shot-${nextId++}`, name: f.name, dataUrl: await readAsDataUrl(f), status: 'waiting' }),
+        ),
+      )
+      setQueue((q) => [...q, ...items])
     } catch (err) {
-      console.error('OCR processing error:', err)
-      setError('Failed to process image with OCR. Please try another image.')
-      setOcrText('')
-      setWords([])
-    } finally {
-      setIsProcessing(false)
+      console.error('Reading files failed:', err)
+      setError('Could not read those files.')
     }
   }
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const images = imagesOnly(e.clipboardData?.files ?? [])
+      if (images.length === 0) return // ordinary text paste into an input
+      e.preventDefault()
+      void addFiles(images)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
+
+  const dropHandlers = {
+    onDragEnter: (e: DragEvent) => {
+      if (!e.dataTransfer.types.includes('Files')) return
+      dragDepth.current++
+      setDragging(true)
+    },
+    onDragOver: (e: DragEvent) => {
+      if (e.dataTransfer.types.includes('Files')) e.preventDefault() // allow dropping
+    },
+    onDragLeave: () => {
+      dragDepth.current = Math.max(0, dragDepth.current - 1)
+      if (dragDepth.current === 0) setDragging(false)
+    },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault()
+      dragDepth.current = 0
+      setDragging(false)
+      void addFiles(e.dataTransfer.files)
+    },
+  }
+
+  // OCR the queue one screenshot at a time, in order (one worker, reused)
+  useEffect(() => {
+    if (queue.some((i) => i.status === 'reading')) return
+    const next = queue.find((i) => i.status === 'waiting')
+    if (!next) return
+    const set = (patch: Partial<QueueItem>) => setQueue((q) => q.map((i) => (i.id === next.id ? { ...i, ...patch } : i)))
+    set({ status: 'reading' })
+    recognizeScreenshot(next.dataUrl)
+      .then((result) => set({ status: 'ready', result }))
+      .catch((err) => {
+        console.error('OCR processing error:', err)
+        set({ status: 'error' })
+      })
+  }, [queue])
+
+  const dropCurrent = () => setQueue((q) => q.slice(1))
+  const remaining = queue.length - 1
+  const moreText = remaining > 0 ? ` ${remaining} more ${remaining === 1 ? 'screenshot' : 'screenshots'} to check.` : ''
+
+  // ── Snapshots ────────────────────────────────────────────────────────────
 
   const saveNew = async (data: SnapshotData) => {
     try {
       const saved = await addSnapshot(data)
       setSnapshots((list) => [...list, saved])
-      resetScreenshot()
-      setNotice(`Saved snapshot for ${saved.trainerName} on ${saved.capturedOn}.`)
+      setNotice(`Saved snapshot for ${saved.trainerName} on ${saved.capturedOn}.${moreText}`)
+      dropCurrent()
     } catch (err) {
       console.error('Saving snapshot failed:', err)
       setError('Could not save the snapshot in this browser.')
@@ -155,133 +178,102 @@ function AppMain() {
   }
 
   return (
-    <div className="app">
-      <h1>PoGo Diary</h1>
-      <p>Local-only web app for tracking Pokémon GO stats</p>
+    <div className="app" {...dropHandlers}>
+      {dragging && (
+        <div className="drop-overlay" aria-hidden>
+          Drop screenshots to add them
+        </div>
+      )}
 
-      <div>
-        <button onClick={handleButtonClick}>Select Pokémon GO Screenshot</button>
-        <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" style={{ display: 'none' }} />
+      <h1>PoGo Diary</h1>
+      <p>Track your Pokémon GO stats from profile screenshots. Everything stays on this device.</p>
+
+      <div className="add-zone">
+        <button type="button" onClick={() => fileInputRef.current?.click()}>
+          Add screenshots
+        </button>
+        <div className="add-hint">or drag them here, or paste one</div>
+        <input
+          type="file"
+          ref={fileInputRef}
+          multiple
+          aria-label="Screenshot files"
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])]
+            e.target.value = '' // allow picking the same file again
+            void addFiles(files)
+          }}
+          accept="image/*"
+          style={{ display: 'none' }}
+        />
       </div>
 
       {notice && (
-        <div role="status" style={{ margin: '10px auto', maxWidth: 600, padding: 10, background: '#e8f5e9', borderRadius: 4 }}>
+        <div role="status" className="banner banner-ok">
           {notice}
         </div>
       )}
 
       {error && (
-        <div role="alert" style={{ margin: '10px auto', maxWidth: 600, color: 'red', padding: 10, backgroundColor: '#ffe6e6', borderRadius: 4 }}>
+        <div role="alert" className="banner banner-error">
           {error}
         </div>
       )}
 
-      {selectedImage && (
-        <div>
-          <h2>Selected Screenshot</h2>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, justifyContent: 'center', alignItems: 'flex-start' }}>
-            <div style={{ position: 'relative', width: 'min(100%, 360px)' }}>
-              <img
-                src={selectedImage}
-                alt="Selected Pokémon GO screenshot"
-                style={{ display: 'block', width: '100%', height: 'auto' }}
-              />
-              {showBoxes && ocrSize && words.length > 0 && (
-                // viewBox in the OCR input's pixels (same aspect ratio as the original), so boxes scale with the displayed image
-                <svg
-                  data-testid="word-boxes"
-                  viewBox={`0 0 ${ocrSize.w} ${ocrSize.h}`}
-                  preserveAspectRatio="none"
-                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
-                >
-                  {words.map((w, i) => (
-                    <rect
-                      key={i}
-                      x={w.bbox.x0}
-                      y={w.bbox.y0}
-                      width={w.bbox.x1 - w.bbox.x0}
-                      height={w.bbox.y1 - w.bbox.y0}
-                      fill="none"
-                      stroke={confidenceColor(w.confidence)}
-                      strokeWidth={Math.max(1.5, ocrSize.w / 400)}
-                      style={{ pointerEvents: 'all' }}
-                    >
-                      <title>{`${w.text} (${Math.round(w.confidence)}%)`}</title>
-                    </rect>
-                  ))}
-                </svg>
-              )}
-            </div>
+      {current && (
+        <section aria-label="Screenshot to check">
+          <h2>
+            Check screenshot{queue.length > 1 && <span className="muted">{` (1 of ${queue.length})`}</span>}
+          </h2>
+          <div className="review">
+            <ScreenshotPreview
+              src={current.dataUrl}
+              words={showBoxes ? current.result?.words : undefined}
+              ocrSize={current.result?.size}
+            />
 
-            <div>
-              {!fields && (
-                <button onClick={processOCR} disabled={isProcessing}>
-                  {isProcessing ? 'Processing OCR...' : 'Run OCR'}
-                </button>
+            <div className="review-side">
+              {(current.status === 'waiting' || current.status === 'reading') && <p role="status">Reading the screenshot…</p>}
+
+              {current.status === 'error' && (
+                <div>
+                  <p role="alert">Could not read this screenshot.</p>
+                  <button type="button" onClick={dropCurrent}>
+                    Skip it
+                  </button>
+                </div>
               )}
 
               {fields && (
                 <section aria-label="Confirm snapshot">
                   <h3 style={{ marginTop: 0 }}>Check the values, then save</h3>
                   <SnapshotForm
-                    key={`${ocrRun}-${settings.distanceUnit}`}
+                    key={`${current.id}-${settings.distanceUnit}`}
                     initial={formFromFields(fields, undefined, settings.distanceUnit)}
                     others={snapshots}
                     submitLabel="Save snapshot"
                     onSubmit={saveNew}
-                    onCancel={resetScreenshot}
+                    onCancel={dropCurrent}
+                    cancelLabel={remaining > 0 ? 'Skip' : 'Cancel'}
                   />
                 </section>
               )}
             </div>
           </div>
 
-          {(ocrText || words.length > 0) && (
-            <details style={{ marginTop: '20px' }}>
-              <summary>Debug: raw OCR output</summary>
-              {ocrText && (
-                <div style={{ marginTop: '20px' }}>
-                  <h3>OCR Output</h3>
-                  <pre style={{ backgroundColor: '#f5f5f5', padding: '10px', borderRadius: '4px', whiteSpace: 'pre-wrap' }}>
-                    {ocrText}
-                  </pre>
+          {queue.length > 1 && (
+            <div aria-label="Up next" role="list" className="queue">
+              {queue.slice(1).map((item) => (
+                <div role="listitem" key={item.id} className="queue-item" title={item.name}>
+                  <img src={item.dataUrl} alt={item.name} />
+                  <span className="muted">{item.status === 'ready' ? 'Read' : item.status === 'error' ? 'Error' : 'Waiting'}</span>
                 </div>
-              )}
-
-              {words.length > 0 && (
-                <div style={{ marginTop: '20px' }}>
-                  <h3>Words ({words.length})</h3>
-                  <label>
-                    <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} /> Show word
-                    boxes on image
-                  </label>
-                  <table style={{ margin: '10px auto', borderCollapse: 'collapse', fontFamily: 'monospace' }}>
-                    <thead>
-                      <tr>
-                        <th style={{ textAlign: 'left', padding: '2px 8px' }}>Text</th>
-                        <th style={{ textAlign: 'right', padding: '2px 8px' }}>Conf</th>
-                        <th style={{ textAlign: 'left', padding: '2px 8px' }}>Box (x0,y0 → x1,y1)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {words.map((w, i) => (
-                        <tr key={i}>
-                          <td style={{ textAlign: 'left', padding: '2px 8px' }}>{w.text}</td>
-                          <td style={{ textAlign: 'right', padding: '2px 8px', color: confidenceColor(w.confidence) }}>
-                            {Math.round(w.confidence)}
-                          </td>
-                          <td style={{ textAlign: 'left', padding: '2px 8px' }}>
-                            {w.bbox.x0},{w.bbox.y0} → {w.bbox.x1},{w.bbox.y1}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </details>
+              ))}
+            </div>
           )}
-        </div>
+
+          {current.result && <OcrDebug result={current.result} showBoxes={showBoxes} onShowBoxesChange={setShowBoxes} />}
+        </section>
       )}
 
       {snapshots.length > 0 && (
@@ -294,7 +286,7 @@ function AppMain() {
         <h2>Saved snapshots</h2>
         {editing && (
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
-            <section aria-label="Edit snapshot">
+            <section aria-label="Edit snapshot" style={{ width: "min(100%, 420px)" }}>
               <h3>Edit snapshot</h3>
               <SnapshotForm
                 key={`${editing.id}-${settings.distanceUnit}`}
@@ -317,6 +309,14 @@ function AppMain() {
           await reloadSnapshots()
         }}
       />
+
+      <footer className="footer">
+        <p>
+          PoGo Diary is an unofficial fan tool. It is not affiliated with, endorsed or sponsored by Niantic, Scopely,
+          Nintendo, The Pokémon Company or Game Freak. Pokémon and Pokémon GO are trademarks of their respective owners.
+        </p>
+        <p>Screenshots are read on this device and your snapshots are stored only in this browser. Nothing is uploaded.</p>
+      </footer>
     </div>
   )
 }

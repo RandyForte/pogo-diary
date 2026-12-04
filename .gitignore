@@ -33,3 +33,6 @@ yarn-error.log
 ._*
 # tesseract language data cache (scripts)
 /.tesseract-cache
+
+# copied from node_modules by scripts/copy-tesseract-assets.mjs
+/public/tesseract
