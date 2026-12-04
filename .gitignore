@@ -31,3 +31,5 @@ yarn-error.log
 # OS
 .DS_Store
 ._*
+# tesseract language data cache (scripts)
+/.tesseract-cache

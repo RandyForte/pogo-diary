@@ -1,13 +1,15 @@
 import React, { useState, useRef } from 'react'
-import { createWorker } from 'tesseract.js'
-import { flattenWords, type OcrWord } from './ocrUtils'
+import { createWorker, PSM } from 'tesseract.js'
+import { flattenWords, loadImageData, toCanvas, type OcrWord } from './ocrUtils'
+import { prepareForOcr } from './preprocess'
 
 /** Box colour by Tesseract confidence (0–100) */
 const confidenceColor = (c: number) => (c >= 80 ? '#2e7d32' : c >= 60 ? '#ef6c00' : '#c62828')
 
 function App() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
-  const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null)
+  /** Size of the preprocessed image OCR ran on; word boxes are in these pixel coordinates */
+  const [ocrSize, setOcrSize] = useState<{ w: number; h: number } | null>(null)
   const [ocrText, setOcrText] = useState<string>('')
   const [words, setWords] = useState<OcrWord[]>([])
   const [showBoxes, setShowBoxes] = useState<boolean>(true)
@@ -21,7 +23,7 @@ function App() {
       const reader = new FileReader()
       reader.onload = (e) => {
         setSelectedImage(e.target?.result as string)
-        setImageSize(null)
+        setOcrSize(null)
         setOcrText('')
         setWords([])
         setError(null)
@@ -46,11 +48,19 @@ function App() {
         logger: (m) => console.log(m)
       });
 
+      // Sparse-text mode finds scattered labels/values (incl. the big level number) far better
+      // than the default page layout analysis; see scripts/compare-preprocessing.ts
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+
+      // Downscale + darkest-channel grayscale before OCR
+      const prepared = prepareForOcr(await loadImageData(selectedImage));
+
       // Process the image with OCR
       // blocks: true is needed in tesseract.js v6+ to get per-word bounding boxes
-      const result = await worker.recognize(selectedImage, {}, { text: true, blocks: true });
+      const result = await worker.recognize(toCanvas(prepared), {}, { text: true, blocks: true });
 
       // Set the OCR text and words to display
+      setOcrSize({ w: prepared.width, h: prepared.height });
       setOcrText(result.data.text);
       setWords(flattenWords(result.data.blocks));
 
@@ -90,15 +100,12 @@ function App() {
               src={selectedImage}
               alt="Selected Pokémon GO screenshot"
               style={{ display: 'block', maxWidth: '100%', height: 'auto' }}
-              onLoad={(e) =>
-                setImageSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-              }
             />
-            {showBoxes && imageSize && words.length > 0 && (
-              // viewBox in original-image pixels, so boxes scale with the displayed image
+            {showBoxes && ocrSize && words.length > 0 && (
+              // viewBox in the OCR input's pixels (same aspect ratio as the original), so boxes scale with the displayed image
               <svg
                 data-testid="word-boxes"
-                viewBox={`0 0 ${imageSize.w} ${imageSize.h}`}
+                viewBox={`0 0 ${ocrSize.w} ${ocrSize.h}`}
                 preserveAspectRatio="none"
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
               >
@@ -111,7 +118,7 @@ function App() {
                     height={w.bbox.y1 - w.bbox.y0}
                     fill="none"
                     stroke={confidenceColor(w.confidence)}
-                    strokeWidth={Math.max(2, imageSize.w / 400)}
+                    strokeWidth={Math.max(1.5, ocrSize.w / 400)}
                     style={{ pointerEvents: 'all' }}
                   >
                     <title>{`${w.text} (${Math.round(w.confidence)}%)`}</title>
