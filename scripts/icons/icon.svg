@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- PoGo Diary icon: a rising line chart. Full-bleed square; the chart sits inside the maskable safe zone
+       (central circle, radius 40%). make-icons.mjs rounds the corners for the "any" versions. -->
+  <rect width="512" height="512" fill="#257de0"/>
+  <path d="M136 364 H376" stroke="#ffffff" stroke-opacity="0.45" stroke-width="12" stroke-linecap="round"/>
+  <polyline points="144,316 208,260 272,284 368,164" fill="none" stroke="#ffffff" stroke-width="28"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="144" cy="316" r="22" fill="#ffffff"/>
+  <circle cx="208" cy="260" r="22" fill="#ffffff"/>
+  <circle cx="272" cy="284" r="22" fill="#ffffff"/>
+  <circle cx="368" cy="164" r="26" fill="#ffffff"/>
+</svg>

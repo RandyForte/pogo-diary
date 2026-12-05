@@ -3,7 +3,7 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
 import t2 from '../fixtures/t2.ocr.json'
 import App from './App'
 import { todayIso, type SnapshotData } from './snapshot'
-import { addSnapshot, clearSnapshots, listSnapshots } from './storage'
+import { addSnapshot, clearSnapshots, listSnapshots, addGoal, clearGoals, listGoals } from './storage'
 
 const t2Snapshot: SnapshotData = {
   trainerName: 'Lilyp101',
@@ -53,6 +53,7 @@ describe('App', () => {
   beforeEach(async () => {
     localStorage.clear()
     await clearSnapshots()
+    await clearGoals()
   })
 
   it('shows the page title', () => {
@@ -238,7 +239,7 @@ describe('App', () => {
       fireEvent.click(within(panel()).getByRole('button', { name: 'Export backup' }))
       expect(click).toHaveBeenCalled()
       const backup = JSON.parse(await blob!.text())
-      expect(backup).toMatchObject({ app: 'pogo-diary', version: 1, snapshots: [{ ...t2Snapshot }] })
+      expect(backup).toMatchObject({ app: 'pogo-diary', version: 2, snapshots: [{ ...t2Snapshot }], goals: [] })
       expect(within(panel()).getByText('Exported 1 snapshot.')).toBeTruthy()
       click.mockRestore()
     })
@@ -259,6 +260,30 @@ describe('App', () => {
       expect(await listSnapshots()).toHaveLength(2)
     })
 
+    it('exports and imports goals (backup version 2)', async () => {
+      await addSnapshot(t2Snapshot)
+      const goal = await addGoal({ trainerName: 'Lilyp101', metric: 'pokemonCaught', target: 70_000, targetDate: '2027-12-31', createdOn: '2025-07-20' })
+      render(<App />)
+      await screen.findByRole('region', { name: 'Goals' })
+
+      let blob: Blob | undefined
+      Object.assign(URL, { createObjectURL: (b: Blob) => ((blob = b), 'blob:fake'), revokeObjectURL: vi.fn() })
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Export backup' }))
+      expect(JSON.parse(await blob!.text()).goals).toEqual([goal])
+      expect(within(panel()).getByText('Exported 1 snapshot and 1 goal.')).toBeTruthy()
+      click.mockRestore()
+
+      const other = { ...goal, id: 'g-new', metric: 'distanceKm', target: 15_000 }
+      const text = JSON.stringify({ app: 'pogo-diary', version: 2, snapshots: [], goals: [goal, other] })
+      fireEvent.change(within(panel()).getByLabelText('Backup file'), {
+        target: { files: [new File([text], 'backup.json', { type: 'application/json' })] },
+      })
+      expect(await within(panel()).findByText('Imported 0 snapshots and 1 goal, skipped 1 already in your diary.')).toBeTruthy()
+      expect(await screen.findByRole('group', { name: /^Distance walked: 15,000 km by/ })).toBeTruthy()
+      expect(await listGoals()).toHaveLength(2)
+    })
+
     it('rejects a file that is not a backup', async () => {
       render(<App />)
       fireEvent.change(within(panel()).getByLabelText('Backup file'), {
@@ -276,6 +301,7 @@ describe('App', () => {
       expect(await screen.findByText('No snapshots saved yet.')).toBeTruthy()
       expect(screen.queryByRole('region', { name: 'Dashboard' })).toBeNull()
       expect(await listSnapshots()).toEqual([])
+      expect(await listGoals()).toEqual([])
       confirm.mockRestore()
     })
 
@@ -306,6 +332,110 @@ describe('App', () => {
       const form = await screen.findByRole('region', { name: 'Confirm snapshot' })
       // t2 shows 7/14/2016: read day-first, month 14 is impossible, so it is left blank for the user
       expect((within(form).getByLabelText('Start date') as HTMLInputElement).value).toBe('')
+    })
+  })
+
+  describe('goals (Phase 8)', () => {
+    const goals = () => screen.getByRole('region', { name: 'Goals' })
+
+    it('adds, edits and deletes a goal for the shown trainer', async () => {
+      await addSnapshot(t2Snapshot)
+      render(<App />)
+      await screen.findByRole('region', { name: 'Goals' })
+      expect(within(goals()).getByText(/No goals yet/)).toBeTruthy()
+
+      fireEvent.click(within(goals()).getByRole('button', { name: 'Add goal' }))
+      const form = within(goals()).getByRole('form', { name: 'Add goal' })
+      expect(within(form).getByText(/now 66,369/)).toBeTruthy()
+      fireEvent.click(within(form).getByRole('button', { name: 'Add goal' }))
+      expect(await within(form).findAllByText('Required')).toHaveLength(2) // nothing saved yet
+
+      fireEvent.change(within(form).getByLabelText(/^Target/), { target: { value: '70,000' } })
+      fireEvent.change(within(form).getByLabelText('By'), { target: { value: '2027-12-31' } })
+      fireEvent.click(within(form).getByRole('button', { name: 'Add goal' }))
+
+      const card = await screen.findByRole('group', { name: /^Pokémon caught: 70,000 by/ })
+      expect(card.textContent).toMatch(/Need [\d.,]+\/day · doing [\d.,]+\/day \(lifetime average\)/)
+      expect(within(card).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0')
+      const [saved] = await listGoals()
+      expect(saved).toMatchObject({ trainerName: 'Lilyp101', metric: 'pokemonCaught', target: 70_000, targetDate: '2027-12-31', createdOn: todayIso() })
+
+      fireEvent.click(within(card).getByRole('button', { name: /^Edit goal/ }))
+      const edit = within(goals()).getByRole('form', { name: 'Save goal' })
+      expect((within(edit).getByLabelText(/^Target/) as HTMLInputElement).value).toBe('70000')
+      fireEvent.change(within(edit).getByLabelText(/^Target/), { target: { value: '80000' } })
+      fireEvent.click(within(edit).getByRole('button', { name: 'Save goal' }))
+      const edited = await screen.findByRole('group', { name: /^Pokémon caught: 80,000 by/ })
+      expect(await listGoals()).toEqual([{ ...saved, target: 80_000 }])
+
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      fireEvent.click(within(edited).getByRole('button', { name: /^Delete goal/ }))
+      expect(await within(goals()).findByText(/No goals yet/)).toBeTruthy()
+      expect(await listGoals()).toEqual([])
+      confirm.mockRestore()
+    })
+
+    it('distance goals are entered and shown in the chosen unit, stored in km', async () => {
+      await addSnapshot(t2Snapshot)
+      render(<App />)
+      fireEvent.change(within(screen.getByRole('region', { name: 'Settings and data' })).getByLabelText('Distance unit'), {
+        target: { value: 'mi' },
+      })
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Goals' })).getByRole('button', { name: 'Add goal' }))
+      const form = within(goals()).getByRole('form', { name: 'Add goal' })
+      fireEvent.change(within(form).getByLabelText('Stat'), { target: { value: 'distanceKm' } })
+      fireEvent.change(within(form).getByLabelText(/^Target \(mi\)/), { target: { value: '10,000' } })
+      fireEvent.change(within(form).getByLabelText('By'), { target: { value: '2030-01-01' } })
+      fireEvent.click(within(form).getByRole('button', { name: 'Add goal' }))
+      expect(await screen.findByRole('group', { name: /^Distance walked: 10,000 mi by/ })).toBeTruthy()
+      expect((await listGoals())[0].target).toBeCloseTo(16_093.44)
+    })
+
+    it('shows only the selected trainer’s goals', async () => {
+      await addSnapshot(t2Snapshot)
+      await addSnapshot({ ...t2Snapshot, trainerName: 'Misty', capturedOn: '2025-07-01' })
+      await addGoal({ trainerName: 'misty', metric: 'totalXp', target: 200_000_000, targetDate: '2027-01-01', createdOn: '2025-07-01' })
+      render(<App />)
+      // Lilyp101 is the most recently updated, so shown first
+      expect(await within(await screen.findByRole('region', { name: 'Goals' })).findByText(/No goals yet/)).toBeTruthy()
+      fireEvent.change(screen.getByLabelText('Trainer'), { target: { value: 'misty' } })
+      expect(await screen.findByRole('group', { name: /^Total XP: 200,000,000 XP by/ })).toBeTruthy()
+    })
+  })
+
+  describe('reminders (Phase 9)', () => {
+    it('nudges when the shown trainer’s latest upload is a week old or more', async () => {
+      await addSnapshot(t2Snapshot) // 2025-07-20
+      const { unmount } = render(<App />)
+      expect((await screen.findByRole('note', { name: 'Upload reminder' })).textContent).toMatch(/^Last upload \d+ days ago/)
+      unmount()
+      await clearSnapshots()
+      await addSnapshot({ ...t2Snapshot, capturedOn: todayIso() })
+      render(<App />)
+      await screen.findByRole('region', { name: 'Dashboard' })
+      expect(screen.queryByRole('note', { name: 'Upload reminder' })).toBeNull()
+    })
+
+    it('downloads a weekly calendar reminder for the chosen day and time', async () => {
+      render(<App />)
+      const panel = screen.getByRole('region', { name: 'Settings and data' })
+      let blob: Blob | undefined
+      Object.assign(URL, { createObjectURL: (b: Blob) => ((blob = b), 'blob:fake'), revokeObjectURL: vi.fn() })
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+      fireEvent.change(within(panel).getByLabelText('Day'), { target: { value: '3' } })
+      fireEvent.change(within(panel).getByLabelText('Time'), { target: { value: '08:15' } })
+      fireEvent.click(within(panel).getByRole('button', { name: 'Add to calendar (.ics)' }))
+
+      expect(blob?.type).toBe('text/calendar')
+      const ics = (await blob!.text()).replace(/\r\n /g, '')
+      expect(ics).toContain('RRULE:FREQ=WEEKLY;BYDAY=WE')
+      expect(ics).toMatch(/DTSTART:\d{8}T081500/)
+      expect(within(panel).getByText(/every Wednesday at 08:15/)).toBeTruthy()
+
+      fireEvent.change(within(panel).getByLabelText('Time'), { target: { value: '' } })
+      expect((within(panel).getByRole('button', { name: 'Add to calendar (.ics)' }) as HTMLButtonElement).disabled).toBe(true)
+      click.mockRestore()
     })
   })
 })

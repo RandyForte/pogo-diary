@@ -1,7 +1,8 @@
 // Pure data shaping for the dashboard: which trainer, tile values, "since last upload" lines, chart series.
 import { groupByTrainer, type SnapshotData } from './snapshot'
-import { type Metric, type Interval, METRICS, lifetimeRates, intervals, onePerDay } from './stats'
+import { type Metric, type Interval, METRICS, lifetimeRates, intervals, onePerDay, daysBetween } from './stats'
 import { type DistanceUnit, fromKm } from './parse'
+import type { GoalPace, GoalProgress, GoalTarget } from './goals'
 
 export const METRIC_INFO: Record<Metric, { label: string; unit: string; noun: (n: number) => string; decimals: number }> = {
   distanceKm: { label: 'Distance walked', unit: 'km', noun: () => 'km', decimals: 1 },
@@ -140,4 +141,77 @@ export const rateSeries = (ivs: Interval[], metric: Metric) => {
   const x = [...ivs.map((iv) => toChartTime(iv.from.capturedOn)), toChartTime(ivs[ivs.length - 1].to.capturedOn)]
   const y = [...ivs.map((iv) => iv.perDay[metric]), ivs[ivs.length - 1].perDay[metric]]
   return { x, y }
+}
+
+// ── 8.3 Goal cards ──────────────────────────────────────────────────────────
+
+export interface GoalCardText {
+  /** "Pokémon caught: 11,000 by Jun 30, 2026" */
+  title: string
+  /** "On track · 6 days ahead", "Behind · 27 days late at this pace", "Reached Jan 11, 2026 · 20 days early" */
+  status: string
+  /** "Need 23.3/day · doing 30/day · at this pace: Feb 4, 2026" (active goals) or the missed date */
+  detail: string | null
+  /** "10,300 of 11,000 catches · 43% of the way since Jan 1, 2026" */
+  progress: string | null
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** Wording for one goal card. `goal`, `pace` and `progress` all in the display unit (see goalInDisplayUnit). */
+export const goalCardText = (
+  goal: GoalTarget,
+  pace: GoalPace,
+  progress: GoalProgress | null,
+  unit: DistanceUnit = 'km',
+): GoalCardText => {
+  const info = metricInfo(unit)[goal.metric]
+  const amount = (n: number) => fmtFull(n, info.decimals)
+  const withUnit = (n: number) => `${amount(n)}${info.unit ? ` ${info.unit}` : ''}`
+  const title = `${info.label}: ${withUnit(goal.target)} by ${fmtDate(goal.targetDate)}`
+  const progressText = progress
+    ? `${amount(progress.current)} of ${amount(goal.target)} ${info.noun(goal.target)} · ${Math.floor(progress.fraction * 100)}% of the way since ${fmtDate(progress.startDate)}`
+    : null
+
+  switch (pace.status) {
+    case 'reached': {
+      const d = pace.daysEarly
+      const when = d > 0 ? `${plural(d, 'day')} early` : d < 0 ? `${plural(-d, 'day')} late` : 'right on the day'
+      return { title, status: `Reached ${fmtDate(pace.reachedOn)} · ${when}`, detail: null, progress: progressText }
+    }
+    case 'missed':
+      return {
+        title,
+        status: `Missed · ${withUnit(pace.shortBy)} short`,
+        detail: `The target date was ${fmtDate(goal.targetDate)}.`,
+        progress: progressText,
+      }
+    case 'active': {
+      const rate = (n: number) => `${fmtRate(n)}${info.unit ? ` ${info.unit}` : ''}/day`
+      const doing = `doing ${rate(pace.pacePerDay)}${pace.basis === 'lifetime' ? ' (lifetime average)' : ''}`
+      const parts = [`Need ${rate(pace.neededPerDay)}`, doing]
+      if (pace.projectedDate) parts.push(`at this pace: ${fmtDate(pace.projectedDate)}`)
+      const status =
+        pace.daysAhead === null
+          ? `No progress since the previous upload, so no estimate`
+          : pace.daysAhead > 0
+            ? `On track · ${plural(pace.daysAhead, 'day')} ahead`
+            : pace.daysAhead === 0
+              ? 'On track · right on schedule'
+              : `Behind · ${plural(-pace.daysAhead, 'day')} late at this pace`
+      return { title, status, detail: parts.join(' · '), progress: progressText }
+    }
+  }
+}
+
+// ── 9.3 Upload nudge ────────────────────────────────────────────────────────
+
+/** Nudge once the latest upload is this many days old (weekly uploads keep the charts meaningful) */
+export const NUDGE_AFTER_DAYS = 7
+
+/** "Last upload 9 days ago…" when the trainer's latest snapshot is a week old or more; otherwise null */
+export const uploadNudge = (lastCapturedOn: string, today: string): string | null => {
+  const days = daysBetween(lastCapturedOn, today)
+  if (days < NUDGE_AFTER_DAYS) return null
+  return `Last upload ${days} days ago. Add a screenshot for finer charts and up-to-date goals.`
 }

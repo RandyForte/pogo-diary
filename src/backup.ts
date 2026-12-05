@@ -1,23 +1,29 @@
-// Export / import of all snapshots as a JSON file. Pure: building, validating and merging; no DOM or storage.
+// Export / import of all snapshots and goals as a JSON file. Pure: building, validating and merging; no DOM or storage.
+// Version 1 = snapshots only; version 2 adds goals. Older files are still read (no goals).
 import { type Snapshot, trainerKey } from './snapshot'
-import { isIsoDate } from './stats'
+import type { Goal } from './goals'
+import { METRICS, isIsoDate } from './stats'
 
 export const BACKUP_APP = 'pogo-diary'
-export const BACKUP_VERSION = 1
+export const BACKUP_VERSION = 2
 
 export interface Backup {
   app: typeof BACKUP_APP
   version: number
   exportedAt: string
   snapshots: Snapshot[]
+  goals: Goal[]
 }
 
-export const buildBackup = (snapshots: Snapshot[], now = new Date()): Backup => ({
+export const buildBackup = (snapshots: Snapshot[], goals: Goal[] = [], now = new Date()): Backup => ({
   app: BACKUP_APP,
   version: BACKUP_VERSION,
   exportedAt: now.toISOString(),
   snapshots: [...snapshots].sort(
     (a, b) => trainerKey(a.trainerName).localeCompare(trainerKey(b.trainerName)) || a.capturedOn.localeCompare(b.capturedOn),
+  ),
+  goals: [...goals].sort(
+    (a, b) => trainerKey(a.trainerName).localeCompare(trainerKey(b.trainerName)) || a.targetDate.localeCompare(b.targetDate),
   ),
 })
 
@@ -63,7 +69,36 @@ export const validSnapshot = (v: unknown): Snapshot | null => {
   }
 }
 
-export type ParsedBackup = { ok: true; snapshots: Snapshot[]; invalid: number } | { ok: false; error: string }
+/** Shape check for one imported goal; returns a clean Goal (unknown keys dropped) or null */
+export const validGoal = (v: unknown): Goal | null => {
+  if (!v || typeof v !== 'object') return null
+  const g = v as Record<string, unknown>
+  if (
+    typeof g.id !== 'string' ||
+    !g.id ||
+    typeof g.trainerName !== 'string' ||
+    !g.trainerName.trim() ||
+    !METRICS.includes(g.metric as never) ||
+    !isNum(g.target) ||
+    !(g.target > 0) ||
+    !isIsoDate(g.targetDate) ||
+    !isIsoDate(g.createdOn)
+  )
+    return null
+  return {
+    id: g.id,
+    createdAt: typeof g.createdAt === 'string' ? g.createdAt : new Date(0).toISOString(),
+    trainerName: g.trainerName.trim(),
+    metric: g.metric as Goal['metric'],
+    target: g.target,
+    targetDate: g.targetDate,
+    createdOn: g.createdOn,
+  }
+}
+
+export type ParsedBackup =
+  | { ok: true; snapshots: Snapshot[]; goals: Goal[]; invalid: number }
+  | { ok: false; error: string }
 
 /** Parse a backup file's text. Bad records are counted and skipped; a bad file is an error. */
 export const parseBackup = (text: string): ParsedBackup => {
@@ -79,7 +114,9 @@ export const parseBackup = (text: string): ParsedBackup => {
   if (typeof b.version !== 'number' || b.version > BACKUP_VERSION)
     return { ok: false, error: 'This backup was made by a newer version of PoGo Diary.' }
   const snapshots = b.snapshots.map(validSnapshot).filter((s): s is Snapshot => s !== null)
-  return { ok: true, snapshots, invalid: b.snapshots.length - snapshots.length }
+  const rawGoals: unknown[] = Array.isArray(b.goals) ? b.goals : [] // version 1 files have none
+  const goals = rawGoals.map(validGoal).filter((g): g is Goal => g !== null)
+  return { ok: true, snapshots, goals, invalid: b.snapshots.length - snapshots.length + rawGoals.length - goals.length }
 }
 
 /** Same reading: same trainer, same day, same total XP (catches re-imports of snapshots saved separately) */
@@ -98,6 +135,23 @@ export const mergeBackup = (existing: Snapshot[], incoming: Snapshot[]): { toAdd
     ids.add(s.id)
     readings.add(readingKey(s))
     toAdd.push(s)
+  }
+  return { toAdd, duplicates: incoming.length - toAdd.length }
+}
+
+/** Same goal: same trainer, stat, target and date */
+const goalKey = (g: Goal) => `${trainerKey(g.trainerName)}|${g.metric}|${g.target}|${g.targetDate}`
+
+/** Which incoming goals to add: skips same id or same goal (see goalKey); never overwrites */
+export const mergeGoals = (existing: Goal[], incoming: Goal[]): { toAdd: Goal[]; duplicates: number } => {
+  const ids = new Set(existing.map((g) => g.id))
+  const keys = new Set(existing.map(goalKey))
+  const toAdd: Goal[] = []
+  for (const g of incoming) {
+    if (ids.has(g.id) || keys.has(goalKey(g))) continue
+    ids.add(g.id)
+    keys.add(goalKey(g))
+    toAdd.push(g)
   }
   return { toAdd, duplicates: incoming.length - toAdd.length }
 }

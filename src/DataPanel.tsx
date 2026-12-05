@@ -1,57 +1,73 @@
 import { useRef, useState } from 'react'
 import type { Snapshot } from './snapshot'
-import { buildBackup, backupFileName, parseBackup, mergeBackup } from './backup'
-import { putSnapshots, clearSnapshots } from './storage'
+import type { Goal } from './goals'
+import { buildBackup, backupFileName, parseBackup, mergeBackup, mergeGoals } from './backup'
+import { putSnapshots, clearSnapshots, putGoals, clearGoals } from './storage'
 import { useSettings, type Settings } from './settings'
+import { downloadFile } from './download'
+import { WEEKDAYS, isTime, weeklyReminderIcs, type Weekday } from './reminder'
+
+const newUid = () =>
+  `${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now().toString(36)}@pogo-diary`
 
 interface Props {
   snapshots: Snapshot[]
+  goals: Goal[]
   /** Reload snapshots from storage after an import or clear */
   onDataChanged: () => Promise<void>
 }
 
 /** Settings plus backup: export, import (merge, skip duplicates) and clear all */
-export function DataPanel({ snapshots, onDataChanged }: Props) {
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+export function DataPanel({ snapshots, goals, onDataChanged }: Props) {
   const { settings, update } = useSettings()
   const fileRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null)
+  const [reminderDay, setReminderDay] = useState<Weekday>(0)
+  const [reminderTime, setReminderTime] = useState('19:00')
+  const [reminderMessage, setReminderMessage] = useState<string | null>(null)
+
+  const downloadReminder = () => {
+    const appUrl = new URL(import.meta.env.BASE_URL, window.location.href).href
+    const ics = weeklyReminderIcs({ weekday: reminderDay, time: reminderTime, appUrl, now: new Date(), uid: newUid() })
+    downloadFile(ics, 'pogo-diary-reminder.ics', 'text/calendar')
+    setReminderMessage(`Downloaded. Open the file to add a reminder every ${WEEKDAYS[reminderDay]} at ${reminderTime} to your calendar.`)
+  }
 
   const exportAll = () => {
-    const blob = new Blob([JSON.stringify(buildBackup(snapshots), null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = backupFileName()
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
-    setMessage({ text: `Exported ${snapshots.length} ${snapshots.length === 1 ? 'snapshot' : 'snapshots'}.` })
+    downloadFile(JSON.stringify(buildBackup(snapshots, goals), null, 2), backupFileName(), 'application/json')
+    setMessage({ text: `Exported ${count(snapshots.length, 'snapshot')}${goals.length ? ` and ${count(goals.length, 'goal')}` : ''}.` })
   }
 
   const importFile = async (file: File) => {
     const parsed = parseBackup(await file.text())
     if (!parsed.ok) return setMessage({ text: parsed.error, error: true })
     const { toAdd, duplicates } = mergeBackup(snapshots, parsed.snapshots)
+    const goalMerge = mergeGoals(goals, parsed.goals)
     try {
       await putSnapshots(toAdd)
+      await putGoals(goalMerge.toAdd)
       await onDataChanged()
     } catch (err) {
       console.error('Import failed:', err)
       return setMessage({ text: 'Could not save the imported snapshots in this browser.', error: true })
     }
-    const parts = [`Imported ${toAdd.length} ${toAdd.length === 1 ? 'snapshot' : 'snapshots'}`]
-    if (duplicates) parts.push(`skipped ${duplicates} already in your diary`)
+    const parts = [`Imported ${count(toAdd.length, 'snapshot')}`]
+    if (goalMerge.toAdd.length) parts[0] += ` and ${count(goalMerge.toAdd.length, 'goal')}`
+    const dupes = duplicates + goalMerge.duplicates
+    if (dupes) parts.push(`skipped ${dupes} already in your diary`)
     if (parsed.invalid) parts.push(`skipped ${parsed.invalid} unreadable`)
     setMessage({ text: `${parts.join(', ')}.` })
   }
 
   const clearAll = async () => {
-    if (!window.confirm(`Delete all ${snapshots.length} snapshots from this browser? Export a backup first if you might want them back.`))
-      return
+    const what = `${count(snapshots.length, 'snapshot')}${goals.length ? ` and ${count(goals.length, 'goal')}` : ''}`
+    if (!window.confirm(`Delete all ${what} from this browser? Export a backup first if you might want them back.`)) return
     await clearSnapshots()
+    await clearGoals()
     await onDataChanged()
-    setMessage({ text: 'All snapshots deleted.' })
+    setMessage({ text: 'All snapshots and goals deleted.' })
   }
 
   return (
@@ -79,12 +95,48 @@ export function DataPanel({ snapshots, onDataChanged }: Props) {
         </label>
       </div>
 
+      <h3 style={{ marginBottom: 4 }}>Weekly reminder</h3>
+      <p style={{ color: '#666', fontSize: '0.9em', marginTop: 0 }}>
+        A repeating event for your calendar app, so you remember to add a screenshot each week. Weekly uploads keep the
+        charts and goals meaningful.
+      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 8 }}>
+        <label>
+          <span style={{ display: 'block', fontSize: '0.9em' }}>Day</span>
+          <select value={reminderDay} onChange={(e) => setReminderDay(Number(e.target.value) as Weekday)} style={{ height: 44, boxSizing: 'border-box' }}>
+            {WEEKDAYS.map((d, i) => (
+              <option key={d} value={i}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span style={{ display: 'block', fontSize: '0.9em' }}>Time</span>
+          <input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} style={{ height: 44, boxSizing: 'border-box' }} />
+        </label>
+        <button type="button" onClick={downloadReminder} disabled={!isTime(reminderTime)}>
+          Add to calendar (.ics)
+        </button>
+      </div>
+      {reminderMessage && (
+        <p role="status" style={{ marginBottom: 0 }}>
+          {reminderMessage}
+        </p>
+      )}
+
+      <h3 style={{ marginBottom: 4 }}>Install</h3>
+      <p style={{ color: '#666', fontSize: '0.9em', marginTop: 0 }}>
+        PoGo Diary can be installed like an app and works offline once it has read a screenshot. Android and desktop
+        Chrome/Edge: “Install app” in the browser menu. iPhone/iPad: Share → Add to Home Screen.
+      </p>
+
       <h3 style={{ marginBottom: 4 }}>Your data</h3>
       <p style={{ color: '#666', fontSize: '0.9em', marginTop: 0 }}>
-        Snapshots are stored only in this browser. Export a backup now and then; clearing site data deletes them.
+        Snapshots and goals are stored only in this browser. Export a backup now and then; clearing site data deletes them.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <button type="button" onClick={exportAll} disabled={snapshots.length === 0}>
+        <button type="button" onClick={exportAll} disabled={snapshots.length === 0 && goals.length === 0}>
           Export backup
         </button>
         <button type="button" onClick={() => fileRef.current?.click()}>

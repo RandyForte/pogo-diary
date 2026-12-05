@@ -11,7 +11,10 @@ import {
   sinceLastUpload,
   cumulativeSeries,
   rateSeries,
+  goalCardText,
+  uploadNudge,
 } from './dashboardData'
+import { goalPace, goalProgress, type GoalData } from './goals'
 
 const base: SnapshotData = {
   trainerName: 'Ash',
@@ -107,5 +110,54 @@ describe('chart series', () => {
     expect(s.x).toEqual([toChartTime('2026-01-01'), toChartTime('2026-01-08'), toChartTime('2026-01-11')])
     expect(s.y).toEqual([100, 10, 10])
     expect(rateSeries([], 'pokemonCaught')).toEqual({ x: [], y: [] })
+  })
+})
+
+describe('goalCardText', () => {
+  const later = snap({ capturedOn: '2026-01-11', pokemonCaught: 10_300, totalXp: 50_100_000 })
+  const goal: GoalData = { trainerName: 'Ash', metric: 'pokemonCaught', target: 11_000, targetDate: '2026-02-10', createdOn: '2026-01-01' }
+  const text = (g: GoalData, today = '2026-01-12', list = [a, later], unit: 'km' | 'mi' = 'km') =>
+    goalCardText(g, goalPace(list, g, today)!, goalProgress(list, g), unit)
+
+  it('on track: needed vs doing, projected date, progress since set', () => {
+    expect(text(goal)).toEqual({
+      title: `Pokémon caught: 11,000 by ${fmtDate('2026-02-10')}`,
+      status: 'On track · 6 days ahead',
+      detail: `Need 23/day · doing 30/day · at this pace: ${fmtDate('2026-02-04')}`,
+      progress: `10,300 of 11,000 catches · 30% of the way since ${fmtDate('2026-01-01')}`,
+    })
+  })
+
+  it('behind, and lifetime pace with one snapshot', () => {
+    expect(text({ ...goal, target: 12_000 }).status).toBe('Behind · 27 days late at this pace')
+    expect(text(goal, '2026-01-01', [a]).detail).toMatch(/^Need 25\/day · doing 27\/day \(lifetime average\)/)
+  })
+
+  it('no progress, reached, missed', () => {
+    expect(text(goal, '2026-01-12', [a, snap({ capturedOn: '2026-01-11' })]).status).toBe('No progress since the previous upload, so no estimate')
+    expect(text({ ...goal, target: 10_300 }).status).toBe(`Reached ${fmtDate('2026-01-11')} · 30 days early`)
+    expect(text({ ...goal, targetDate: '2026-01-05' }, '2026-01-12')).toMatchObject({
+      status: 'Missed · 700 short',
+      detail: `The target date was ${fmtDate('2026-01-05')}.`,
+    })
+  })
+
+  it('distance goals carry the unit', () => {
+    const t = text({ ...goal, metric: 'distanceKm', target: 1100 })
+    expect(t.title).toBe(`Distance walked: 1,100 km by ${fmtDate('2026-02-10')}`)
+    expect(t.detail).toMatch(/^Need 3\.3 km\/day · doing 0 km\/day/)
+  })
+})
+
+describe('uploadNudge', () => {
+  it('nudges from 7 days after the latest upload', () => {
+    expect(uploadNudge('2026-12-01', '2026-12-07')).toBeNull()
+    expect(uploadNudge('2026-12-01', '2026-12-08')).toBe('Last upload 7 days ago. Add a screenshot for finer charts and up-to-date goals.')
+    expect(uploadNudge('2026-11-26', '2026-12-05')).toMatch(/^Last upload 9 days ago/)
+  })
+
+  it('never for an upload today or a future-dated one', () => {
+    expect(uploadNudge('2026-12-05', '2026-12-05')).toBeNull()
+    expect(uploadNudge('2026-12-09', '2026-12-05')).toBeNull()
   })
 })

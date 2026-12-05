@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–7 are done; Phases 8–12 (goals, installable app, event tags, year in review, medals) are next.
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–12 (event tags, year in review, medals) are next.
 
 ## Working on this project
 
@@ -49,17 +49,25 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` → confirm form → `storage
 | `parse.ts` | `parseNumber` / `parseDistance` / `parseDate`, return null instead of guessing; `fromKm` |
 | `extract.ts` | `extractFields(words)`: fuzzy label match → value right of it on the same row; level, XP bar, trainer name |
 | `snapshot.ts` | Snapshot types, form ↔ snapshot validation, `groupByTrainer`, `sanityWarnings` |
-| `storage.ts` | IndexedDB CRUD (`pogo-diary` / `snapshots`) |
+| `storage.ts` | IndexedDB CRUD: snapshots in `pogo-diary` / `snapshots`, goals in `pogo-diary-goals` / `goals` |
 | `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, date helpers (`daysBetween`, `isIsoDate`) |
-| `goals.ts` | `goalPace`: target + date → reached / missed / needed vs current pace, projected date |
+| `goals.ts` | Goal types; `goalPace` (reached / missed / needed vs current pace, projected date), `goalProgress` (since the goal was set), goal form validation |
 | `dashboardData.ts` | Pure shaping/formatting for the dashboard and chart series |
-| `backup.ts` | Export JSON (`{app, version: 1, exportedAt, snapshots}`), validate + merge on import |
+| `backup.ts` | Export JSON (`{app, version: 2, exportedAt, snapshots, goals}`; v1 = no goals, still read), validate + merge on import |
+| `serviceWorker.ts` | Registers `sw.js` (production only); new-version-waiting → banner → skip waiting → reload |
+| `reminder.ts` | Weekly reminder `.ics` (RRULE, floating local time, RFC 5545 escaping/folding) |
+| `download.ts` | Save generated text as a file |
 | `settings.tsx` | Date format + distance unit in localStorage, React context |
 | `App.tsx` | Screenshot queue (multi-pick, paste, drag-drop), review/confirm, layout, footer |
-| `Dashboard.tsx`, `charts/` | Tiles, since-last card, next level, one `MetricCard` per metric (uPlot) |
+| `Dashboard.tsx`, `charts/` | Tiles, since-last card, next level, goals, one `MetricCard` per metric (uPlot) |
+| `GoalsSection.tsx` | Goal cards (status, pace, progress meter) + add / edit / delete form |
 | `SnapshotForm.tsx`, `SnapshotList.tsx`, `DataPanel.tsx`, `ScreenshotPreview.tsx`, `OcrDebug.tsx` | UI pieces |
 
-`scripts/`: `compare-preprocessing.ts`, `dump-ocr.ts`, `imageio.ts` (Node, decode fixtures), `copy-tesseract-assets.mjs`.
+`scripts/`: `compare-preprocessing.ts`, `dump-ocr.ts`, `imageio.ts` (Node, decode fixtures), `copy-tesseract-assets.mjs`,
+`icons/` (`icon.svg` + `make-icons.mjs`: renders `public/icons/*.png` with `rsvg-convert`; PNGs are committed).
+
+`sw/`: `sw.js` (service worker source with placeholders) + `vite-plugin-sw.ts` (build-only; writes `dist/sw.js` with the
+precache list and a content-hash version). `public/manifest.webmanifest` uses relative URLs.
 
 ## Conventions and decisions
 
@@ -76,6 +84,9 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` → confirm form → `storage
 - **Tesseract assets are self-hosted**: `copy-tesseract-assets.mjs` copies the worker, the three LSTM cores and
   `eng` 4.0.0_best_int into `public/tesseract/` (gitignored) before dev/build. URLs must be absolute (the worker
   runs from a blob URL).
+- **Offline**: app shell precached; Tesseract files cached on first use (cache named after the tesseract.js
+  version). Tesseract's worker uses `workerBlobURL: false` so the service worker sees its downloads. No service
+  worker in dev; test it with `npm run build && npm run preview`. A new deploy waits for the user's "Reload".
 - **Vite `base`** is `/pogo-diary/` when `mode === 'production'` (build and preview); `isPreview` isn't set in Vite 4.5.
 
 ## Testing
@@ -92,7 +103,7 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` → confirm form → `storage
 
 ## Gotchas
 
-- macOS filenames are case-insensitive: `dashboard.ts` next to `Dashboard.tsx` breaks the build (hence `dashboardData.ts`).
+- macOS filenames are case-insensitive: `dashboard.ts` next to `Dashboard.tsx` breaks the build (hence `dashboardData.ts`, and `GoalsSection.tsx` beside `goals.ts`).
 - Node scripts import `src/` modules with explicit `.ts` extensions, and only modules whose own imports are
   type-only or extension-qualified. Vite/Vitest don't need extensions.
 - Known leftovers: Dependabot flags Vite 4 / esbuild (dev server only, not the deployed site; the fix is a major

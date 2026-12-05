@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, clearSnapshots, putSnapshots } from './storage'
+import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, clearSnapshots, putSnapshots, listGoals, addGoal, updateGoal, deleteGoal, putGoals, clearGoals } from './storage'
+import type { GoalData } from './goals'
 import type { SnapshotData } from './snapshot'
 
 const data: SnapshotData = {
@@ -53,5 +54,35 @@ describe('storage', () => {
     const b = { ...data, id: 'from-backup-2', createdAt: '2025-01-02T00:00:00.000Z' }
     await putSnapshots([a, b])
     expect((await listSnapshots()).sort((x, y) => x.id.localeCompare(y.id))).toEqual([a, b])
+  })
+})
+
+describe('goal storage', () => {
+  const goal: GoalData = { trainerName: 'Lilyp101', metric: 'pokemonCaught', target: 70_000, targetDate: '2026-12-31', createdOn: '2025-07-20' }
+  beforeEach(() => clearGoals())
+
+  it('adds, lists and deletes goals, separately from snapshots', async () => {
+    await clearSnapshots()
+    const a = await addGoal(goal)
+    const b = await addGoal({ ...goal, metric: 'distanceKm', target: 15_000 })
+    expect(a.id).not.toBe(b.id)
+    expect((await listGoals()).map((g) => g.id).sort()).toEqual([a.id, b.id].sort())
+    expect(await listSnapshots()).toEqual([])
+    await deleteGoal(a.id)
+    expect(await listGoals()).toEqual([b])
+  })
+
+  it('updates in place, keeping id, createdAt and the day it was set', async () => {
+    const a = await addGoal(goal)
+    const u = await updateGoal(a.id, { ...goal, target: 80_000, createdOn: '2026-01-01' })
+    expect(u).toEqual({ ...a, target: 80_000 })
+    expect(await listGoals()).toEqual([u])
+    await expect(updateGoal('nope', goal)).rejects.toThrow('No goal with id nope')
+  })
+
+  it('puts complete goals with their own ids (import)', async () => {
+    const g = { ...goal, id: 'from-backup', createdAt: '2025-01-01T00:00:00.000Z' }
+    await putGoals([g])
+    expect(await listGoals()).toEqual([g])
   })
 })

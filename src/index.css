@@ -99,6 +99,18 @@ select {
   background: #ffe6e6;
   color: #c62828;
 }
+.banner-info {
+  background: #eef5fd;
+}
+/* New version available: text and Reload button on one line where it fits */
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin-top: 0;
+}
 
 /* ── Reviewing a screenshot ── */
 .review {

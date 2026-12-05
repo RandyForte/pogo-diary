@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
-import { type SnapshotData, trainerKey } from './snapshot'
+import { type SnapshotData, trainerKey, todayIso } from './snapshot'
+import { type Goal, type GoalData, goalsForTrainer } from './goals'
+import { GoalsSection } from './GoalsSection'
 import { METRICS, intervals, onePerDay, levelEta, type LevelEta } from './stats'
-import { trainersByRecency, statTiles, sinceLastUpload, METRIC_INFO, inDisplayUnit, fmtDate, fmtFull, fmtCompact } from './dashboardData'
+import { uploadNudge, trainersByRecency, statTiles, sinceLastUpload, METRIC_INFO, inDisplayUnit, fmtDate, fmtFull, fmtCompact } from './dashboardData'
 import { useSettings } from './settings'
 import { MetricCard } from './charts/MetricCard'
 import { CHART } from './charts/theme'
@@ -20,8 +22,17 @@ const etaText = (eta: LevelEta | null): string | null => {
   }
 }
 
-/** Stats and charts for one trainer at a time */
-export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
+interface Props {
+  snapshots: SnapshotData[]
+  /** All trainers' goals; the goals section shows when the save/delete handlers are given */
+  goals?: Goal[]
+  /** Save a new goal (id null) or changes to one */
+  onSaveGoal?: (data: GoalData, id: string | null) => Promise<void>
+  onDeleteGoal?: (id: string) => Promise<void>
+}
+
+/** Stats, goals and charts for one trainer at a time */
+export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal }: Props) {
   const unit = useSettings().settings.distanceUnit
   const trainers = useMemo(() => trainersByRecency(snapshots), [snapshots])
   const [selected, setSelected] = useState<string | null>(null)
@@ -36,6 +47,7 @@ export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
   const tiles = statTiles(latest, unit)
   const since = sinceLastUpload(list, unit)
   const eta = etaText(levelEta(list))
+  const nudge = uploadNudge(latest.capturedOn, todayIso())
 
   return (
     <section aria-label="Dashboard" style={{ maxWidth: 960, margin: '0 auto' }}>
@@ -60,6 +72,11 @@ export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
         As of {fmtDate(latest.capturedOn)} · {list.length} {list.length === 1 ? 'upload' : 'uploads'} · playing since{' '}
         {fmtDate(latest.startDate)}
       </p>
+      {nudge && (
+        <p className="banner banner-info" role="note" aria-label="Upload reminder" style={{ maxWidth: 'none', margin: '0 0 12px', textAlign: 'left' }}>
+          {nudge}
+        </p>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: 12 }}>
         {tiles.map((t) => (
@@ -93,6 +110,16 @@ export function Dashboard({ snapshots }: { snapshots: SnapshotData[] }) {
             ))}
           </ul>
         </div>
+      )}
+
+      {onSaveGoal && onDeleteGoal && (
+        <GoalsSection
+          snapshots={list}
+          goals={goalsForTrainer(goals, group.trainerName)}
+          unit={unit}
+          onSave={(target, id) => onSaveGoal({ ...target, trainerName: group.trainerName, createdOn: todayIso() }, id)}
+          onDelete={onDeleteGoal}
+        />
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 12, marginTop: 12 }}>

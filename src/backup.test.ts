@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { Snapshot } from './snapshot'
-import { buildBackup, backupFileName, parseBackup, mergeBackup, validSnapshot } from './backup'
+import type { Goal } from './goals'
+import { buildBackup, backupFileName, parseBackup, mergeBackup, mergeGoals, validSnapshot, validGoal } from './backup'
 
 const s = (over: Partial<Snapshot> = {}): Snapshot => ({
   id: 'a',
@@ -17,13 +18,31 @@ const s = (over: Partial<Snapshot> = {}): Snapshot => ({
   ...over,
 })
 
+const g = (over: Partial<Goal> = {}): Goal => ({
+  id: 'g1',
+  createdAt: '2026-01-01T10:00:00.000Z',
+  trainerName: 'Ash',
+  metric: 'pokemonCaught',
+  target: 11_000,
+  targetDate: '2026-06-30',
+  createdOn: '2026-01-01',
+  ...over,
+})
+
 describe('build / parse round trip', () => {
   it('exports sorted by trainer then date, and parses back identically', () => {
     const list = [s({ id: 'b', capturedOn: '2026-01-08' }), s({ id: 'c', trainerName: 'alt' }), s()]
-    const backup = buildBackup(list, new Date('2026-12-04T12:00:00Z'))
-    expect(backup).toMatchObject({ app: 'pogo-diary', version: 1, exportedAt: '2026-12-04T12:00:00.000Z' })
+    const goals = [g({ id: 'g2', targetDate: '2026-12-31' }), g({ id: 'g3', trainerName: 'alt' }), g()]
+    const backup = buildBackup(list, goals, new Date('2026-12-04T12:00:00Z'))
+    expect(backup).toMatchObject({ app: 'pogo-diary', version: 2, exportedAt: '2026-12-04T12:00:00.000Z' })
     expect(backup.snapshots.map((x) => x.id)).toEqual(['c', 'a', 'b'])
-    expect(parseBackup(JSON.stringify(backup))).toEqual({ ok: true, snapshots: backup.snapshots, invalid: 0 })
+    expect(backup.goals.map((x) => x.id)).toEqual(['g3', 'g1', 'g2'])
+    expect(parseBackup(JSON.stringify(backup))).toEqual({ ok: true, snapshots: backup.snapshots, goals: backup.goals, invalid: 0 })
+  })
+
+  it('still reads version 1 files (snapshots only, no goals)', () => {
+    const v1 = { app: 'pogo-diary', version: 1, exportedAt: '2026-12-04T12:00:00.000Z', snapshots: [s()] }
+    expect(parseBackup(JSON.stringify(v1))).toEqual({ ok: true, snapshots: [s()], goals: [], invalid: 0 })
   })
 
   it('file name uses the local date', () => {
@@ -37,7 +56,7 @@ describe('parseBackup errors', () => {
     ['[]', 'This is not a PoGo Diary backup file.'],
     ['{"app":"other","version":1,"snapshots":[]}', 'This is not a PoGo Diary backup file.'],
     ['{"app":"pogo-diary","version":1}', 'This is not a PoGo Diary backup file.'],
-    ['{"app":"pogo-diary","version":2,"snapshots":[]}', 'This backup was made by a newer version of PoGo Diary.'],
+    ['{"app":"pogo-diary","version":3,"snapshots":[]}', 'This backup was made by a newer version of PoGo Diary.'],
   ])('%s', (text, error) => {
     expect(parseBackup(text)).toEqual({ ok: false, error })
   })
@@ -45,7 +64,12 @@ describe('parseBackup errors', () => {
   it('skips and counts invalid records', () => {
     const text = JSON.stringify({ app: 'pogo-diary', version: 1, snapshots: [s(), { id: 'x' }, s({ id: 'y', capturedOn: '2026-02-30' }), null] })
     const r = parseBackup(text)
-    expect(r).toEqual({ ok: true, snapshots: [s()], invalid: 3 })
+    expect(r).toEqual({ ok: true, snapshots: [s()], goals: [], invalid: 3 })
+  })
+
+  it('skips and counts invalid goals too', () => {
+    const text = JSON.stringify({ app: 'pogo-diary', version: 2, snapshots: [s()], goals: [g(), g({ id: 'x', metric: 'eggs' as never })] })
+    expect(parseBackup(text)).toEqual({ ok: true, snapshots: [s()], goals: [g()], invalid: 1 })
   })
 })
 
@@ -83,5 +107,35 @@ describe('mergeBackup', () => {
 
   it('importing into an empty diary adds everything', () => {
     expect(mergeBackup([], [s(), s({ id: 'b', capturedOn: '2026-01-08' })]).toAdd).toHaveLength(2)
+  })
+})
+
+describe('validGoal', () => {
+  it('drops unknown keys, trims the name, fills a missing createdAt', () => {
+    const { createdAt: _c, ...noCreated } = g({ trainerName: ' Ash ' })
+    expect(validGoal({ ...noCreated, extra: 1 })).toEqual({ ...g(), createdAt: '1970-01-01T00:00:00.000Z' })
+  })
+
+  it.each([
+    ['unknown metric', { metric: 'eggsHatched' }],
+    ['zero target', { target: 0 }],
+    ['string target', { target: '100' }],
+    ['bad target date', { targetDate: '2026-02-30' }],
+    ['missing createdOn', { createdOn: undefined }],
+    ['empty name', { trainerName: '' }],
+  ])('rejects %s', (_name, over) => {
+    expect(validGoal({ ...g(), ...over })).toBeNull()
+  })
+})
+
+describe('mergeGoals', () => {
+  it('skips same id and the same goal (trainer case ignored), never overwrites', () => {
+    const r = mergeGoals([g()], [
+      g({ target: 1 }), // same id
+      g({ id: 'other', trainerName: 'ASH' }), // same goal
+      g({ id: 'n1', metric: 'distanceKm', target: 1500 }),
+    ])
+    expect(r.toAdd.map((x) => x.id)).toEqual(['n1'])
+    expect(r.duplicates).toBe(2)
   })
 })

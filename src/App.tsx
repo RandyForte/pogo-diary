@@ -2,7 +2,8 @@ import { useState, useRef, useMemo, useEffect, type DragEvent } from 'react'
 import { recognizeScreenshot, type OcrResult } from './ocr'
 import { extractFields } from './extract'
 import { type Snapshot, type SnapshotData, formFromFields, formFromSnapshot } from './snapshot'
-import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot } from './storage'
+import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, listGoals, addGoal, updateGoal, deleteGoal } from './storage'
+import type { Goal, GoalData } from './goals'
 import { SnapshotForm } from './SnapshotForm'
 import { SnapshotList } from './SnapshotList'
 import { Dashboard } from './Dashboard'
@@ -10,6 +11,7 @@ import { DataPanel } from './DataPanel'
 import { ScreenshotPreview } from './ScreenshotPreview'
 import { OcrDebug } from './OcrDebug'
 import { SettingsProvider, useSettings } from './settings'
+import { startServiceWorker } from './serviceWorker'
 
 /** A screenshot waiting to be read and confirmed */
 interface QueueItem {
@@ -41,6 +43,9 @@ function AppMain() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [snapshots, setSnapshots] = useState<Snapshot[]>([])
+  const [goals, setGoals] = useState<Goal[]>([])
+  /** Set when a new version has been downloaded: calling it switches over and reloads */
+  const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const editing = snapshots.find((s) => s.id === editingId) ?? null
@@ -61,8 +66,19 @@ function AppMain() {
     }
   }
 
+  const reloadGoals = async () => {
+    try {
+      setGoals(await listGoals())
+    } catch (err) {
+      console.error('Loading goals failed:', err)
+      setError('Could not load saved goals from this browser.')
+    }
+  }
+
   useEffect(() => {
     void reloadSnapshots()
+    void reloadGoals()
+    startServiceWorker((apply) => setApplyUpdate(() => apply))
   }, [])
 
   // ── 7.1 Adding screenshots: picker (multiple), paste, drag-and-drop ──────
@@ -177,11 +193,42 @@ function AppMain() {
     }
   }
 
+  // ── Goals ────────────────────────────────────────────────────────────────
+
+  const saveGoal = async (data: GoalData, id: string | null) => {
+    try {
+      const saved = id ? await updateGoal(id, data) : await addGoal(data)
+      setGoals((list) => (id ? list.map((g) => (g.id === id ? saved : g)) : [...list, saved]))
+    } catch (err) {
+      console.error('Saving goal failed:', err)
+      setError('Could not save the goal in this browser.')
+    }
+  }
+
+  const removeGoal = async (id: string) => {
+    try {
+      await deleteGoal(id)
+      setGoals((list) => list.filter((g) => g.id !== id))
+    } catch (err) {
+      console.error('Deleting goal failed:', err)
+      setError('Could not delete the goal in this browser.')
+    }
+  }
+
   return (
     <div className="app" {...dropHandlers}>
       {dragging && (
         <div className="drop-overlay" aria-hidden>
           Drop screenshots to add them
+        </div>
+      )}
+
+      {applyUpdate && (
+        <div role="status" className="banner banner-ok update-banner">
+          A new version of PoGo Diary is available.{' '}
+          <button type="button" onClick={applyUpdate}>
+            Reload
+          </button>
         </div>
       )}
 
@@ -278,7 +325,7 @@ function AppMain() {
 
       {snapshots.length > 0 && (
         <div style={{ marginTop: 32 }}>
-          <Dashboard snapshots={snapshots} />
+          <Dashboard snapshots={snapshots} goals={goals} onSaveGoal={saveGoal} onDeleteGoal={removeGoal} />
         </div>
       )}
 
@@ -304,9 +351,10 @@ function AppMain() {
 
       <DataPanel
         snapshots={snapshots}
+        goals={goals}
         onDataChanged={async () => {
           setEditingId(null)
-          await reloadSnapshots()
+          await Promise.all([reloadSnapshots(), reloadGoals()])
         }}
       />
 
