@@ -51,6 +51,7 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` → confirm form → `storage
 | `snapshot.ts` | Snapshot types, form ↔ snapshot validation, `groupByTrainer`, `sanityWarnings` |
 | `storage.ts` | IndexedDB CRUD (`pogo-diary` / `snapshots`) |
 | `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, date helpers (`daysBetween`, `isIsoDate`) |
+| `goals.ts` | `goalPace`: target + date → reached / missed / needed vs current pace, projected date |
 | `dashboardData.ts` | Pure shaping/formatting for the dashboard and chart series |
 | `backup.ts` | Export JSON (`{app, version: 1, exportedAt, snapshots}`), validate + merge on import |
 | `settings.tsx` | Date format + distance unit in localStorage, React context |

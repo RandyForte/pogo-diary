@@ -64,7 +64,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 7.4 Footer disclaimer: unofficial, not affiliated with Niantic / Scopely / Nintendo / The Pokémon Company
 
 ## Phase 8 — Goals
-- [ ] 8.1 `goalPace()` (pure) + tests: target value + target date → per-day pace needed vs current pace (recent interval and lifetime), projected date, on track / days ahead or behind; goal already reached; target date passed
+- [x] 8.1 `goalPace()` (pure) + tests: target value + target date → per-day pace needed vs current pace (recent interval and lifetime), projected date, on track / days ahead or behind; goal already reached; target date passed
 - [ ] 8.2 Goal storage (IndexedDB) + add / edit / delete per trainer and metric (e.g. "100,000 caught by 2026-12-31")
 - [ ] 8.3 Goal cards on the dashboard: "Need 41/day · doing 28/day · at this pace: Feb 3", with a progress meter
 - [ ] 8.4 Goals in export/import: backup version 2, still reads version 1 files
@@ -143,4 +143,4 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   - Note for 7.3: Tesseract loads its worker, WASM core and `eng` language data from the jsDelivr CDN by default (screenshots never leave the device, but the CDN sees the request).
 - 2026-12-04 — 7.3 prep: Tesseract worker + 3 LSTM cores (relaxed-SIMD / SIMD / plain) + `eng` 4.0.0_best_int data copied into `public/tesseract/` by `scripts/copy-tesseract-assets.mjs` (predev/prebuild; gitignored; ~15 MB), `ocr.ts` points at them with absolute URLs under `BASE_URL`. Vite `base` = `/pogo-diary/` in production mode (build + preview); `isPreview` isn't set by Vite 4.5, so mode is the signal. Checked with `vite preview`: index, JS, CSS and all 5 Tesseract files return 200 under /pogo-diary/. Workflow `.github/workflows/deploy.yml`: Node 24, npm ci, tsc, tests, build, Pages deploy. Decided: public repo; fixtures t2–t5 published as-is (user's call).
 - 2026-12-04 — 7.3 published: public repo https://github.com/RandyForte/pogo-diary, Pages (Actions build) at https://randyforte.github.io/pogo-diary/. First workflow run green (build 25s incl. tsc + tests, deploy 9s). Live check: index, JS, CSS and all 5 Tesseract files 200 under /pogo-diary/. Confirmed working on the live site (desktop + phone). Note: deploy-pages@v4 targets Node 20 (deprecated; GitHub forces Node 24): bump when a newer major is out.
-
+- 2026-12-05 — 8.1: `src/goals.ts` `goalPace(snapshots, {metric, target, targetDate}, today)` (12 tests). Statuses: `reached` (first snapshot at/above target, days early or late, even if the date has passed), `missed` (target date before today and still short, `shortBy`), `active`. Active = needed/day from the latest capture date to the target date (min 1 day) vs recent-interval and lifetime pace; projection uses recent pace, lifetime with one snapshot (same rule as `levelEta`); `daysAhead` = target date − projected date, `onTrack` when ≥ 0; no projection if not gaining. A target date of today still counts as active.
