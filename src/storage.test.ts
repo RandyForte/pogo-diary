@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, clearSnapshots, putSnapshots, listGoals, addGoal, updateGoal, deleteGoal, putGoals, clearGoals } from './storage'
+import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, clearSnapshots, putSnapshots, listGoals, addGoal, updateGoal, deleteGoal, putGoals, clearGoals, listEvents, addEvent, updateEvent, deleteEvent, putEvents, clearEvents } from './storage'
 import type { GoalData } from './goals'
 import type { SnapshotData } from './snapshot'
 
@@ -84,5 +84,23 @@ describe('goal storage', () => {
     const g = { ...goal, id: 'from-backup', createdAt: '2025-01-01T00:00:00.000Z' }
     await putGoals([g])
     expect(await listGoals()).toEqual([g])
+  })
+})
+
+describe('event storage', () => {
+  const cd = { name: 'Community Day', startDate: '2026-01-18', endDate: '2026-01-18' }
+  beforeEach(() => clearEvents())
+
+  it('adds, updates (keeping id and createdAt), deletes, and puts imported events', async () => {
+    const a = await addEvent(cd)
+    expect(await listEvents()).toEqual([a])
+    const u = await updateEvent(a.id, { ...cd, endDate: '2026-01-19' })
+    expect(u).toEqual({ ...a, endDate: '2026-01-19' })
+    await expect(updateEvent('nope', cd)).rejects.toThrow('No event with id nope')
+    await deleteEvent(a.id)
+    expect(await listEvents()).toEqual([])
+    const imported = { ...cd, id: 'e1', createdAt: '2026-01-01T00:00:00.000Z' }
+    await putEvents([imported])
+    expect(await listEvents()).toEqual([imported])
   })
 })

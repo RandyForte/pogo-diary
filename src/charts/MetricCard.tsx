@@ -4,6 +4,8 @@ import type { SnapshotData } from '../snapshot'
 import { type Metric, type Interval, lifetimeRates, bestWorst } from '../stats'
 import { metricInfo, cumulativeSeries, rateSeries, toChartTime, fmtCompact, fmtFull, fmtRate, fmtDate } from '../dashboardData'
 import { UPlotChart, tooltipPlugin, axisStyle } from './UPlotChart'
+import { eventMarksPlugin } from './eventMarks'
+import { type EventData, eventsInInterval } from '../events'
 import { CHART } from './theme'
 import type { DistanceUnit } from '../parse'
 
@@ -13,13 +15,17 @@ interface Props {
   snapshots: SnapshotData[]
   ivs: Interval[]
   unit: DistanceUnit
+  /** Events to mark on the charts and name in the data table */
+  events?: EventData[]
 }
 
 const shortDate = (iso: string) => fmtDate(iso, { month: 'short', day: 'numeric' })
 const range = (iv: Interval) => `${shortDate(iv.from.capturedOn)} → ${shortDate(iv.to.capturedOn)}`
 
 /** One metric: cumulative total over time, per-day rate per interval (best/slowest highlighted), and a data table. */
-export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit }: Props) {
+const NO_EVENTS: EventData[] = []
+
+export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit, events = NO_EVENTS }: Props) {
   const info = metricInfo(distanceUnit)[metric]
   const unit = info.unit ? ` ${info.unit}` : ''
   const latest = snapshots[snapshots.length - 1]
@@ -45,10 +51,10 @@ export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit }: Props
         },
       ],
       axes: [axisStyle(), axisStyle((_u, vals) => vals.map((v) => fmtCompact(v, info.decimals)), 56)],
-      plugins: [tooltipPlugin((i) => [`${fmtFull(s.y[i], info.decimals)}${unit}`, fmtDate(s.dates[i])])],
+      plugins: [tooltipPlugin((i) => [`${fmtFull(s.y[i], info.decimals)}${unit}`, fmtDate(s.dates[i])]), eventMarksPlugin(events)],
     }
     return { options, data: [s.x, s.y] as uPlot.AlignedData }
-  }, [snapshots, metric, info, unit])
+  }, [snapshots, metric, info, unit, events])
 
   const rate = useMemo(() => {
     if (ivs.length === 0) return null
@@ -93,6 +99,7 @@ export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit }: Props
             ctx.fillStyle = CHART.textSecondary
             ctx.font = `${11 * devicePixelRatio}px system-ui, -apple-system, "Segoe UI", sans-serif`
             ctx.textBaseline = 'bottom'
+            ctx.textAlign = 'left' // uPlot's axis drawing can leave it right-aligned
             ctx.fillText('lifetime average', bbox.left + 4 * devicePixelRatio, y - 3 * devicePixelRatio)
             ctx.restore()
           },
@@ -108,10 +115,11 @@ export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit }: Props
             ...(ratio === null ? [] : [`${ratio.toFixed(1)}× lifetime average`]),
           ]
         }),
+        eventMarksPlugin(events),
       ],
     }
     return { options, data: [s.x, s.y] as uPlot.AlignedData }
-  }, [ivs, metric, info, unit, lifetimeAvg, highlight])
+  }, [ivs, metric, info, unit, lifetimeAvg, highlight, events])
 
   return (
     <section aria-label={info.label} className="card" style={{ textAlign: 'left' }}>
@@ -155,6 +163,7 @@ export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit }: Props
               <th style={th}>Change</th>
               <th style={th}>Per day</th>
               <th style={th}>× average</th>
+              {events.length > 0 && <th style={{ ...th, textAlign: 'left' }}>Events</th>}
             </tr>
           </thead>
           <tbody>
@@ -168,6 +177,9 @@ export function MetricCard({ metric, snapshots, ivs, unit: distanceUnit }: Props
                   <td style={td}>{iv ? fmtFull(iv.delta[metric], info.decimals) : '—'}</td>
                   <td style={td}>{iv ? fmtRate(iv.perDay[metric]) : '—'}</td>
                   <td style={td}>{ratio === null || ratio === undefined ? '—' : `${ratio.toFixed(1)}×`}</td>
+                  {events.length > 0 && (
+                    <td style={{ ...td, textAlign: 'left' }}>{iv ? eventsInInterval(iv, events).map((e) => e.name).join(', ') : ''}</td>
+                  )}
                 </tr>
               )
             })}

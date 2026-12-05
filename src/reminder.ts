@@ -1,6 +1,8 @@
 // 9.4 Weekly upload reminder as a calendar file (.ics). Browsers can't reliably schedule notifications without a
 // server, so the device's calendar does the reminding. Pure: builds the file's text.
-import { addDays } from './stats'
+import { addDays, isTime } from './stats'
+
+export { isTime }
 
 /** 0 = Sunday … 6 = Saturday, like Date.getDay() */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
@@ -19,7 +21,6 @@ export interface ReminderOptions {
   uid: string
 }
 
-export const isTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const localIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`

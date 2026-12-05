@@ -2,6 +2,7 @@
 import { createStore, get, set, setMany, del, values, clear, type UseStore } from 'idb-keyval'
 import type { Snapshot, SnapshotData } from './snapshot'
 import type { Goal, GoalData } from './goals'
+import type { GameEvent, EventData } from './events'
 
 let store: UseStore | null = null
 /** Created lazily so importing this module doesn't touch IndexedDB */
@@ -68,3 +69,30 @@ export const putGoals = (goals: Goal[]): Promise<void> => setMany(goals.map((g) 
 export const deleteGoal = (id: string): Promise<void> => del(id, goalDb())
 
 export const clearGoals = (): Promise<void> => clear(goalDb())
+
+// ── Events: their own database too ──
+
+let eventStore: UseStore | null = null
+const eventDb = () => (eventStore ??= createStore('pogo-diary-events', 'events'))
+
+export const listEvents = (): Promise<GameEvent[]> => values<GameEvent>(eventDb())
+
+export const addEvent = async (data: EventData): Promise<GameEvent> => {
+  const event: GameEvent = { ...data, id: newId(), createdAt: new Date().toISOString() }
+  await set(event.id, event, eventDb())
+  return event
+}
+
+export const updateEvent = async (id: string, data: EventData): Promise<GameEvent> => {
+  const existing = await get<GameEvent>(id, eventDb())
+  if (!existing) throw new Error(`No event with id ${id}`)
+  const event: GameEvent = { ...data, id, createdAt: existing.createdAt }
+  await set(id, event, eventDb())
+  return event
+}
+
+export const putEvents = (events: GameEvent[]): Promise<void> => setMany(events.map((e) => [e.id, e]), eventDb())
+
+export const deleteEvent = (id: string): Promise<void> => del(id, eventDb())
+
+export const clearEvents = (): Promise<void> => clear(eventDb())

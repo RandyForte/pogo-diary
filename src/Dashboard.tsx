@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { type SnapshotData, trainerKey, todayIso } from './snapshot'
 import { type Goal, type GoalData, goalsForTrainer } from './goals'
 import { GoalsSection } from './GoalsSection'
-import { METRICS, intervals, onePerDay, levelEta, type LevelEta } from './stats'
-import { uploadNudge, trainersByRecency, statTiles, sinceLastUpload, METRIC_INFO, inDisplayUnit, fmtDate, fmtFull, fmtCompact } from './dashboardData'
+import type { GameEvent, EventData } from './events'
+import { EventsSection } from './EventsSection'
+import { METRICS, intervals, onePerDay, levelEta, busyDays, type LevelEta } from './stats'
+import { busyDayView, uploadNudge, trainersByRecency, statTiles, sinceLastUpload, METRIC_INFO, inDisplayUnit, fmtDate, fmtFull, fmtCompact } from './dashboardData'
 import { useSettings } from './settings'
 import { MetricCard } from './charts/MetricCard'
 import { CHART } from './charts/theme'
@@ -29,10 +31,16 @@ interface Props {
   /** Save a new goal (id null) or changes to one */
   onSaveGoal?: (data: GoalData, id: string | null) => Promise<void>
   onDeleteGoal?: (id: string) => Promise<void>
+  /** Game-wide events; the events section shows when the save/delete handlers are given */
+  events?: GameEvent[]
+  onSaveEvent?: (data: EventData, id: string | null) => Promise<void>
+  onDeleteEvent?: (id: string) => Promise<void>
 }
 
+const NO_EVENTS: GameEvent[] = []
+
 /** Stats, goals and charts for one trainer at a time */
-export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal }: Props) {
+export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal, events = NO_EVENTS, onSaveEvent, onDeleteEvent }: Props) {
   const unit = useSettings().settings.distanceUnit
   const trainers = useMemo(() => trainersByRecency(snapshots), [snapshots])
   const [selected, setSelected] = useState<string | null>(null)
@@ -41,6 +49,11 @@ export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal }: P
   // Distances converted to the display unit once; everything below is unit-agnostic
   const list = useMemo(() => (group ? onePerDay(group.snapshots).map((s) => inDisplayUnit(s, unit)) : []), [group, unit])
   const ivs = useMemo(() => intervals(list), [list])
+  // Every upload (not one per day), for comparing the start and end of busy days
+  const busy = useMemo(
+    () => (group ? busyDays(group.snapshots.map((s) => inDisplayUnit(s, unit))).map((d) => busyDayView(d, unit)) : []),
+    [group, unit],
+  )
   if (!group) return null
 
   const latest = list[list.length - 1]
@@ -112,6 +125,25 @@ export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal }: P
         </div>
       )}
 
+      {busy.length > 0 && (
+        <div className="card" style={{ textAlign: 'left', marginTop: 12 }} role="group" aria-label="Busy days">
+          <div style={{ color: CHART.textSecondary, fontSize: '0.9em', marginBottom: 4 }}>
+            Busy days: first vs last upload of the day
+          </div>
+          {busy.slice(0, 3).map((d) => (
+            <BusyDayBlock key={d.date} day={d} />
+          ))}
+          {busy.length > 3 && (
+            <details style={{ marginTop: 6 }}>
+              <summary>{busy.length - 3} earlier busy {busy.length - 3 === 1 ? 'day' : 'days'}</summary>
+              {busy.slice(3).map((d) => (
+                <BusyDayBlock key={d.date} day={d} />
+              ))}
+            </details>
+          )}
+        </div>
+      )}
+
       {onSaveGoal && onDeleteGoal && (
         <GoalsSection
           snapshots={list}
@@ -124,9 +156,13 @@ export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal }: P
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 12, marginTop: 12 }}>
         {METRICS.map((m) => (
-          <MetricCard key={m} metric={m} snapshots={list} ivs={ivs} unit={unit} />
+          <MetricCard key={m} metric={m} snapshots={list} ivs={ivs} unit={unit} events={events} />
         ))}
       </div>
+
+      {onSaveEvent && onDeleteEvent && (
+        <EventsSection events={events} snapshots={list} unit={unit} onSave={onSaveEvent} onDelete={onDeleteEvent} />
+      )}
 
       <p style={{ color: CHART.textSecondary, fontSize: '0.85em', textAlign: 'left' }}>
         Rates are averaged over each gap between uploads: the game only shows totals, so a week between screenshots
@@ -134,5 +170,18 @@ export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal }: P
         per-day average up to the start of that gap.
       </p>
     </section>
+  )
+}
+
+function BusyDayBlock({ day }: { day: ReturnType<typeof busyDayView> }) {
+  return (
+    <div style={{ marginTop: 6 }}>
+      <div style={{ fontWeight: 600 }}>{day.heading}</div>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {day.lines.map((l) => (
+          <li key={l.metric}>{l.text}</li>
+        ))}
+      </ul>
+    </div>
   )
 }

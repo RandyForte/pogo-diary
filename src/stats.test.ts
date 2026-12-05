@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SnapshotData } from './snapshot'
-import { daysBetween, addDays, isIsoDate, lifetimeRates, onePerDay, intervals, bestWorst, levelEta } from './stats'
+import { daysBetween, addDays, isIsoDate, isTime, lifetimeRates, onePerDay, intervals, bestWorst, levelEta, busyDays } from './stats'
 
 const base: SnapshotData = {
   trainerName: 'Ash',
@@ -168,5 +168,43 @@ describe('4.4 levelEta', () => {
   it('no XP gained in the last interval → no pace', () => {
     const prev = snap({ capturedOn: '2025-12-25' })
     expect(levelEta([prev, base])).toEqual({ status: 'no-pace', level: 46, remainingXp: 11_500_000 })
+  })
+})
+
+describe('isTime', () => {
+  it('24-hour HH:MM only', () => {
+    expect(isTime('08:15')).toBe(true)
+    expect(isTime('24:00')).toBe(false)
+    expect(isTime('8:15')).toBe(false)
+    expect(isTime(undefined)).toBe(false)
+  })
+})
+
+describe('busyDays (10c.3)', () => {
+  const morning = snap({ capturedOn: '2026-01-10', capturedTime: '08:00', pokemonCaught: 10_000, distanceKm: 1000, totalXp: 50_000_000 })
+  const noon = snap({ capturedOn: '2026-01-10', capturedTime: '12:30', pokemonCaught: 10_150, distanceKm: 1006, totalXp: 50_200_000 })
+  const night = snap({ capturedOn: '2026-01-10', capturedTime: '20:00', pokemonCaught: 10_360, distanceKm: 1015, totalXp: 50_600_000 })
+  const other = snap({ capturedOn: '2026-01-03' })
+
+  it('first vs last upload of each day with 2+, newest first, with per-hour rates', () => {
+    const later = [snap({ capturedOn: '2026-01-12', totalXp: 51_000_000 }), snap({ capturedOn: '2026-01-12', totalXp: 51_100_000, pokemonCaught: 10_400 })]
+    const days = busyDays([night, other, morning, noon, ...later])
+    expect(days.map((d) => d.date)).toEqual(['2026-01-12', '2026-01-10'])
+    const d = days[1]
+    expect(d).toMatchObject({ first: morning, last: night, uploads: 3, hours: 12 })
+    expect(d.delta).toMatchObject({ pokemonCaught: 360, distanceKm: 15, totalXp: 600_000 })
+    expect(d.perHour).toMatchObject({ pokemonCaught: 30, totalXp: 50_000 })
+  })
+
+  it('without times: ordered by XP, no hours or per-hour', () => {
+    const a = { ...morning, capturedTime: undefined }
+    const b = { ...night, capturedTime: undefined }
+    const [d] = busyDays([b, a])
+    expect(d).toMatchObject({ first: a, last: b, hours: null, perHour: null })
+    expect(d.delta.pokemonCaught).toBe(360)
+  })
+
+  it('no busy days with one upload per day', () => {
+    expect(busyDays([morning, other])).toEqual([])
   })
 })

@@ -1,8 +1,9 @@
 // Pure data shaping for the dashboard: which trainer, tile values, "since last upload" lines, chart series.
 import { groupByTrainer, type SnapshotData } from './snapshot'
-import { type Metric, type Interval, METRICS, lifetimeRates, intervals, onePerDay, daysBetween } from './stats'
+import { type Metric, type Interval, type PerMetric, type BusyDay, METRICS, lifetimeRates, intervals, onePerDay, daysBetween, addDays } from './stats'
 import { type DistanceUnit, fromKm } from './parse'
 import type { GoalPace, GoalProgress, GoalTarget } from './goals'
+import { type EventData, type EventComparison, sortEvents } from './events'
 
 export const METRIC_INFO: Record<Metric, { label: string; unit: string; noun: (n: number) => string; decimals: number }> = {
   distanceKm: { label: 'Distance walked', unit: 'km', noun: () => 'km', decimals: 1 },
@@ -214,4 +215,111 @@ export const uploadNudge = (lastCapturedOn: string, today: string): string | nul
   const days = daysBetween(lastCapturedOn, today)
   if (days < NUDGE_AFTER_DAYS) return null
   return `Last upload ${days} days ago. Add a screenshot for finer charts and up-to-date goals.`
+}
+
+// ── 10.2 Events on the charts ───────────────────────────────────────────────
+
+export interface EventSpan {
+  name: string
+  /** Chart x values (seconds): from the start day's midnight to the midnight after the last day */
+  x0: number
+  x1: number
+}
+
+/** Events overlapping the chart's x range [xMin, xMax], oldest first, as x spans */
+export const eventSpans = (events: EventData[], xMin: number, xMax: number): EventSpan[] =>
+  sortEvents(events)
+    .map((e) => ({ name: e.name, x0: toChartTime(e.startDate), x1: toChartTime(addDays(e.endDate, 1)) }))
+    .filter((s) => s.x1 > xMin && s.x0 < xMax)
+
+// ── 10.3 Events vs other days, phrased ─────────────────────────────────────
+
+/** "Jan 18, 2026" or "Jul 11, 2026 – Jul 12, 2026" */
+export const fmtEventDates = (e: EventData) =>
+  e.startDate === e.endDate ? fmtDate(e.startDate) : `${fmtDate(e.startDate)} – ${fmtDate(e.endDate)}`
+
+const fmtRatio = (r: number | null) => (r === null ? '—' : `${r.toFixed(r < 10 ? 1 : 0)}×`)
+
+export interface ComparisonView {
+  /** One row per metric: per-day during events, on other days, and the ratio */
+  rows: { metric: Metric; label: string; during: string; other: string; ratio: string }[]
+  /** "1 gap during events (1 day) · 3 gaps on other days (20 days)", plus any left out */
+  basis: string
+  perEvent: { name: string; dates: string; gap: string | null; ratios: PerMetric<string> }[]
+  /** Upload advice when some event has no gap mostly inside it */
+  tip: string | null
+}
+
+const gaps = (n: number) => `${n} ${n === 1 ? 'gap' : 'gaps'}`
+const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
+
+/** Wording for the events comparison; `c` computed from snapshots already in the display unit */
+export const comparisonView = (c: EventComparison, unit: DistanceUnit = 'km'): ComparisonView => {
+  const info = metricInfo(unit)
+  const rate = (m: Metric, n: number | undefined) => (n === undefined ? '—' : `${fmtRate(n)}${info[m].unit ? ` ${info[m].unit}` : ''}/day`)
+  const rows = METRICS.map((m) => ({
+    metric: m,
+    label: info[m].label,
+    during: rate(m, c.during?.perDay[m]),
+    other: rate(m, c.other?.perDay[m]),
+    ratio: fmtRatio(c.ratio[m]),
+  }))
+  const parts = [
+    c.during ? `${gaps(c.during.intervals)} during events (${days(c.during.days)})` : 'no gaps mostly inside an event yet',
+    c.other ? `${gaps(c.other.intervals)} on other days (${days(c.other.days)})` : 'no gaps without events yet',
+  ]
+  if (c.mixed) parts.push(`${gaps(c.mixed)} partly in an event left out`)
+  const shortDate = (iso: string) => fmtDate(iso, { month: 'short', day: 'numeric' })
+  const perEvent = c.perEvent.map(({ event, intervals: ivs, perDay }) => ({
+    name: event.name,
+    dates: fmtEventDates(event),
+    gap: ivs.length ? `${shortDate(ivs[0].from.capturedOn)} → ${shortDate(ivs[ivs.length - 1].to.capturedOn)}` : null,
+    ratios: Object.fromEntries(
+      METRICS.map((m) => {
+        const other = c.other?.perDay[m]
+        return [m, perDay && other ? fmtRatio(perDay[m] / other) : '—']
+      }),
+    ) as PerMetric<string>,
+  }))
+  const tip = c.perEvent.some((p) => !p.perDay)
+    ? 'To measure an event, add a screenshot on the morning it starts and another on the morning after it ends, so one gap between uploads covers just the event.'
+    : null
+  return { rows, basis: parts.join(' · '), perEvent, tip }
+}
+
+// ── 10c.3 Busy days, phrased ───────────────────────────────────────────────
+
+export interface BusyDayView {
+  date: string
+  /** "Sat, Jan 10, 2026 · 08:00 → 20:00 (12 h) · 3 uploads" */
+  heading: string
+  /** "+360 catches · 30/hour" per metric */
+  lines: { metric: Metric; text: string }[]
+}
+
+/** 12 → "12 h", 13.5 → "13 h 30 min", 0.25 → "15 min" */
+export const fmtHours = (h: number) => {
+  const total = Math.round(h * 60)
+  const hh = Math.floor(total / 60)
+  const mm = total % 60
+  return [hh ? `${hh} h` : '', mm ? `${mm} min` : ''].filter(Boolean).join(' ') || '0 min'
+}
+
+/** `day` from snapshots already in the display unit */
+export const busyDayView = (day: BusyDay, unit: DistanceUnit = 'km'): BusyDayView => {
+  const info = metricInfo(unit)
+  const span =
+    day.first.capturedTime && day.last.capturedTime
+      ? ` · ${day.first.capturedTime} → ${day.last.capturedTime}${day.hours ? ` (${fmtHours(day.hours)})` : ''}`
+      : ''
+  return {
+    date: day.date,
+    heading: `${fmtDate(day.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${span} · ${day.uploads} uploads`,
+    lines: METRICS.map((m) => {
+      const d = day.delta[m]
+      const sign = d > 0 ? '+' : d < 0 ? '−' : '±'
+      const perHour = day.perHour ? ` · ${fmtRate(day.perHour[m])}${info[m].unit ? ` ${info[m].unit}` : ''}/hour` : ''
+      return { metric: m, text: `${sign}${fmtCompact(Math.abs(d), info[m].decimals)} ${info[m].noun(Math.abs(d))}${perHour}` }
+    }),
+  }
 }

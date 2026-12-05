@@ -3,7 +3,7 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
 import t2 from '../fixtures/t2.ocr.json'
 import App from './App'
 import { todayIso, type SnapshotData } from './snapshot'
-import { addSnapshot, clearSnapshots, listSnapshots, addGoal, clearGoals, listGoals } from './storage'
+import { addSnapshot, clearSnapshots, listSnapshots, addGoal, clearGoals, listGoals, addEvent, clearEvents, listEvents } from './storage'
 
 const t2Snapshot: SnapshotData = {
   trainerName: 'Lilyp101',
@@ -54,6 +54,7 @@ describe('App', () => {
     localStorage.clear()
     await clearSnapshots()
     await clearGoals()
+    await clearEvents()
   })
 
   it('shows the page title', () => {
@@ -71,6 +72,68 @@ describe('App', () => {
     expect(img.src).toMatch(/^data:image\/png;base64,/)
     // OCR runs without a button press
     expect(await screen.findByRole('region', { name: 'Confirm snapshot' })).toBeTruthy()
+  })
+
+  describe('captured-on date from the screenshot (10b.1)', () => {
+    it('pre-fills the date from the file name and says so', async () => {
+      const { container } = render(<App />)
+      pickFile(container, [png('Screenshot_20250720-101530.png')])
+      const form = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      expect((within(form).getByLabelText('Captured on (from the file name)') as HTMLInputElement).value).toBe('2025-07-20')
+    })
+
+    it("falls back to the file's own date when it's before today", async () => {
+      const { container } = render(<App />)
+      const old = new File([new Uint8Array([137, 80, 78, 71])], 'IMG_0042.png', { type: 'image/png', lastModified: new Date(2024, 4, 6, 12).getTime() })
+      pickFile(container, [old])
+      const form = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      expect((within(form).getByLabelText("Captured on (from the file's date, check it)") as HTMLInputElement).value).toBe('2024-05-06')
+    })
+
+    it('saves two old screenshots on their own days', async () => {
+      const { container } = render(<App />)
+      pickFile(container, [png('Screenshot_20250701-090000.png'), png('Screenshot_20250720-090000.png')])
+      const saveAndCheck = async (date: string, after: string) => {
+        const form = await screen.findByRole('region', { name: 'Confirm snapshot' })
+        await waitFor(() => expect((within(form).getByLabelText(/^Captured on/) as HTMLInputElement).value).toBe(date))
+        fireEvent.click(within(form).getByRole('button', { name: 'Save snapshot' }))
+        await screen.findByText(after)
+      }
+      await saveAndCheck('2025-07-01', 'Saved snapshot for Lilyp101 on 2025-07-01 at 09:00. 1 more screenshot to check.')
+      await saveAndCheck('2025-07-20', 'Saved snapshot for Lilyp101 on 2025-07-20 at 09:00.')
+      await waitFor(async () => expect((await listSnapshots()).map((s) => s.capturedOn).sort()).toEqual(['2025-07-01', '2025-07-20']))
+    })
+  })
+
+  describe('busy days and trainer name (10c)', () => {
+    it('pre-fills the time with the date, and saves a morning and an evening upload of one day without a duplicate warning', async () => {
+      const { container } = render(<App />)
+      pickFile(container, [png('Screenshot_20250720-081000.png'), png('Screenshot_20250720-214000.png')])
+      let form = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      expect((within(form).getByLabelText('Time (from the file name)') as HTMLInputElement).value).toBe('08:10')
+      fireEvent.click(within(form).getByRole('button', { name: 'Save snapshot' }))
+      await screen.findByText('Saved snapshot for Lilyp101 on 2025-07-20 at 08:10. 1 more screenshot to check.')
+
+      form = await screen.findByRole('region', { name: 'Confirm snapshot' })
+      await waitFor(() => expect((within(form).getByLabelText(/^Time/) as HTMLInputElement).value).toBe('21:40'))
+      expect(within(form).queryByText(/There is already a snapshot/)).toBeNull()
+      fireEvent.click(within(form).getByRole('button', { name: 'Save snapshot' }))
+      await screen.findByText('Saved snapshot for Lilyp101 on 2025-07-20 at 21:40.')
+      expect((await listSnapshots()).map((s) => s.capturedTime).sort()).toEqual(['08:10', '21:40'])
+      expect(screen.getByRole('button', { name: 'Edit snapshot from 2025-07-20 21:40' })).toBeTruthy()
+    })
+
+    it('a name OCR read differently from a saved trainer becomes the saved spelling', async () => {
+      await addSnapshot({ ...t2Snapshot, trainerName: 'LILYP101', capturedOn: '2025-07-01' })
+      const { container } = render(<App />)
+      await screen.findByRole('region', { name: 'Snapshots for LILYP101' })
+      await runOcr(container)
+      const form = screen.getByRole('region', { name: 'Confirm snapshot' })
+      const name = within(form).getByLabelText(/^Trainer name/) as HTMLInputElement
+      expect(name.value).toBe('LILYP101')
+      expect(within(form).getByText(/matched to your saved trainer; read as “Lilyp101”/)).toBeTruthy()
+      expect(name.getAttribute('list')).toBeTruthy() // saved names offered as suggestions
+    })
   })
 
   describe('adding screenshots (7.1)', () => {
@@ -92,7 +155,7 @@ describe('App', () => {
       await waitFor(() => expect(screen.getByRole('heading', { name: 'Check screenshot' })).toBeTruthy())
 
       const third = await screen.findByRole('region', { name: 'Confirm snapshot' })
-      fireEvent.change(within(third).getByLabelText('Captured on'), { target: { value: '2025-07-01' } })
+      fireEvent.change(within(third).getByLabelText(/^Captured on/), { target: { value: '2025-07-01' } })
       fireEvent.click(within(third).getByRole('button', { name: 'Save snapshot' }))
       expect(await screen.findByText('Saved snapshot for Lilyp101 on 2025-07-01.')).toBeTruthy()
       expect(screen.queryByRole('region', { name: 'Screenshot to check' })).toBeNull()
@@ -149,7 +212,7 @@ describe('App', () => {
     const form = await screen.findByRole('region', { name: 'Confirm snapshot' })
     const field = (label: string) => (within(form).getByLabelText(label) as HTMLInputElement).value
     expect(field('Trainer name')).toBe('Lilyp101')
-    expect(field('Captured on')).toBe(todayIso())
+    expect(field('Captured on (today: no date found in the screenshot)')).toBe(todayIso())
     expect(field('Level')).toBe('47')
     expect(field('Level XP (optional; not shown from level 50)')).toBe('39774767')
     expect(field('Level XP needed (optional)')).toBe('21000000')
@@ -239,7 +302,7 @@ describe('App', () => {
       fireEvent.click(within(panel()).getByRole('button', { name: 'Export backup' }))
       expect(click).toHaveBeenCalled()
       const backup = JSON.parse(await blob!.text())
-      expect(backup).toMatchObject({ app: 'pogo-diary', version: 2, snapshots: [{ ...t2Snapshot }], goals: [] })
+      expect(backup).toMatchObject({ app: 'pogo-diary', version: 3, snapshots: [{ ...t2Snapshot }], goals: [], events: [] })
       expect(within(panel()).getByText('Exported 1 snapshot.')).toBeTruthy()
       click.mockRestore()
     })
@@ -436,6 +499,100 @@ describe('App', () => {
       fireEvent.change(within(panel).getByLabelText('Time'), { target: { value: '' } })
       expect((within(panel).getByRole('button', { name: 'Add to calendar (.ics)' }) as HTMLButtonElement).disabled).toBe(true)
       click.mockRestore()
+    })
+  })
+
+  describe('events (Phase 10)', () => {
+    const section = () => screen.getByRole('region', { name: 'Events' })
+
+    it('adds an event from a preset, edits and deletes it', async () => {
+      await addSnapshot(t2Snapshot)
+      render(<App />)
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Events' })).getByRole('button', { name: 'Add event' }))
+      const form = within(section()).getByRole('form', { name: 'Add event' })
+      fireEvent.change(within(form).getByLabelText('Preset'), { target: { value: 'GO Fest' } })
+      expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('GO Fest')
+      fireEvent.change(within(form).getByLabelText('Start'), { target: { value: '2025-07-12' } })
+      expect((within(form).getByLabelText(/^End/) as HTMLInputElement).value).toBe('2025-07-13') // 2-day preset
+      fireEvent.click(within(form).getByRole('button', { name: 'Add event' }))
+
+      const list = await within(section()).findByRole('list', { name: 'Event list' })
+      expect(list.textContent).toContain('GO Fest')
+      const [saved] = await listEvents()
+      expect(saved).toMatchObject({ name: 'GO Fest', startDate: '2025-07-12', endDate: '2025-07-13' })
+
+      fireEvent.click(within(list).getByRole('button', { name: /^Edit event GO Fest/ }))
+      const edit = within(section()).getByRole('form', { name: 'Save event' })
+      fireEvent.change(within(edit).getByLabelText('Name'), { target: { value: 'GO Fest Global' } })
+      fireEvent.click(within(edit).getByRole('button', { name: 'Save event' }))
+      expect(await within(section()).findByText('GO Fest Global')).toBeTruthy()
+      expect(await listEvents()).toEqual([{ ...saved, name: 'GO Fest Global' }])
+
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      fireEvent.click(within(section()).getByRole('button', { name: /^Delete event GO Fest Global/ }))
+      await waitFor(async () => expect(await listEvents()).toEqual([]))
+      expect(within(section()).queryByRole('list', { name: 'Event list' })).toBeNull()
+      confirm.mockRestore()
+    })
+
+    it('rejects an end date before the start', async () => {
+      await addSnapshot(t2Snapshot)
+      render(<App />)
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Events' })).getByRole('button', { name: 'Add event' }))
+      const form = within(section()).getByRole('form', { name: 'Add event' })
+      fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Oops' } })
+      fireEvent.change(within(form).getByLabelText('Start'), { target: { value: '2025-07-12' } })
+      fireEvent.change(within(form).getByLabelText(/^End/), { target: { value: '2025-07-11' } })
+      fireEvent.click(within(form).getByRole('button', { name: 'Add event' }))
+      expect(await within(form).findByText('Before the start date')).toBeTruthy()
+      expect(await listEvents()).toEqual([])
+    })
+
+    it('compares an event gap with other days and names events in the data table', async () => {
+      const day = (capturedOn: string, caught: number) => ({ ...t2Snapshot, capturedOn, pokemonCaught: caught, totalXp: t2Snapshot.totalXp + caught })
+      await addSnapshot(day('2025-07-06', 66_000))
+      await addSnapshot(day('2025-07-13', 66_140)) // 20/day
+      await addSnapshot(day('2025-07-20', 66_280)) // 20/day
+      await addSnapshot(day('2025-07-21', 66_580)) // event day: 300
+      await addEvent({ name: 'Community Day', startDate: '2025-07-20', endDate: '2025-07-20' })
+      render(<App />)
+      const cmp = await screen.findByRole('group', { name: 'Events compared with other days' })
+      expect(cmp.textContent).toContain('1 gap during events (1 day) · 2 gaps on other days (14 days)')
+      const caughtRow = within(cmp).getAllByRole('row').find((r) => r.textContent?.startsWith('Pokémon caught'))!
+      expect(within(caughtRow).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Pokémon caught', '300/day', '20/day', '15×'])
+      expect(within(cmp).queryByText(/^To measure an event/)).toBeNull()
+
+      const card = screen.getByRole('region', { name: 'Pokémon caught' })
+      const eventCell = within(card).getAllByRole('row').find((r) => r.textContent?.startsWith('2025-07-21'))!
+      expect(eventCell.textContent).toContain('Community Day')
+    })
+
+    it('exports, imports and deletes events with the rest of the data', async () => {
+      await addSnapshot(t2Snapshot)
+      const cd = await addEvent({ name: 'Community Day', startDate: '2025-07-20', endDate: '2025-07-20' })
+      render(<App />)
+      const panel = screen.getByRole('region', { name: 'Settings and data' })
+      await screen.findByRole('list', { name: 'Event list' })
+
+      let blob: Blob | undefined
+      Object.assign(URL, { createObjectURL: (b: Blob) => ((blob = b), 'blob:fake'), revokeObjectURL: vi.fn() })
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      fireEvent.click(within(panel).getByRole('button', { name: 'Export backup' }))
+      expect(JSON.parse(await blob!.text()).events).toEqual([cd])
+      expect(within(panel).getByText('Exported 1 snapshot and 1 event.')).toBeTruthy()
+      click.mockRestore()
+
+      const fest = { ...cd, id: 'e-new', name: 'GO Fest', startDate: '2025-07-12', endDate: '2025-07-13' }
+      const text = JSON.stringify({ app: 'pogo-diary', version: 3, snapshots: [], goals: [], events: [cd, fest] })
+      fireEvent.change(within(panel).getByLabelText('Backup file'), { target: { files: [new File([text], 'b.json')] } })
+      expect(await within(panel).findByText('Imported 0 snapshots and 1 event, skipped 1 already in your diary.')).toBeTruthy()
+      expect(await listEvents()).toHaveLength(2)
+
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      fireEvent.click(within(panel).getByRole('button', { name: 'Delete all data' }))
+      expect(confirm).toHaveBeenCalledWith('Delete all 1 snapshot and 2 events from this browser? Export a backup first if you might want them back.')
+      await waitFor(async () => expect(await listEvents()).toEqual([]))
+      confirm.mockRestore()
     })
   })
 })

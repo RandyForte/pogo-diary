@@ -13,7 +13,14 @@ import {
   rateSeries,
   goalCardText,
   uploadNudge,
+  eventSpans,
+  comparisonView,
+  fmtEventDates,
+  busyDayView,
+  fmtHours,
 } from './dashboardData'
+import { busyDays } from './stats'
+import { eventComparison } from './events'
 import { goalPace, goalProgress, type GoalData } from './goals'
 
 const base: SnapshotData = {
@@ -159,5 +166,79 @@ describe('uploadNudge', () => {
   it('never for an upload today or a future-dated one', () => {
     expect(uploadNudge('2026-12-05', '2026-12-05')).toBeNull()
     expect(uploadNudge('2026-12-09', '2026-12-05')).toBeNull()
+  })
+})
+
+describe('eventSpans', () => {
+  const cd = { name: 'Community Day', startDate: '2026-01-18', endDate: '2026-01-18' }
+  const fest = { name: 'GO Fest', startDate: '2026-01-10', endDate: '2026-01-11' }
+  it('spans from the first day to the midnight after the last, oldest first, only in range', () => {
+    expect(eventSpans([cd, fest], toChartTime('2026-01-01'), toChartTime('2026-01-31'))).toEqual([
+      { name: 'GO Fest', x0: toChartTime('2026-01-10'), x1: toChartTime('2026-01-12') },
+      { name: 'Community Day', x0: toChartTime('2026-01-18'), x1: toChartTime('2026-01-19') },
+    ])
+    expect(eventSpans([cd, fest], toChartTime('2026-01-12'), toChartTime('2026-01-17'))).toEqual([])
+    expect(eventSpans([cd], toChartTime('2026-01-18'), toChartTime('2026-01-25'))).toHaveLength(1)
+  })
+})
+
+describe('comparisonView', () => {
+  const cd = { name: 'Community Day', startDate: '2026-01-18', endDate: '2026-01-18' }
+  const fest = { name: 'GO Fest', startDate: '2026-01-21', endDate: '2026-01-22' }
+  const at = (capturedOn: string, pokemonCaught: number, totalXp: number) => snap({ capturedOn, pokemonCaught, totalXp })
+  const list = [
+    at('2026-01-04', 10_000, 50_000_000),
+    at('2026-01-11', 10_140, 50_070_000), // other: 20/day, 10k XP/day
+    at('2026-01-18', 10_280, 50_140_000), // other
+    at('2026-01-19', 10_580, 50_440_000), // CD: 300/day, 300k XP/day
+    at('2026-01-25', 10_700, 50_500_000), // contains GO Fest (2 of 6 days) → left out
+  ]
+
+  it('rows per metric, the basis, per-event ratios and a tip for unmeasured events', () => {
+    const v = comparisonView(eventComparison(list, [cd, fest]))
+    expect(v.rows.find((r) => r.metric === 'pokemonCaught')).toEqual({
+      metric: 'pokemonCaught',
+      label: 'Pokémon caught',
+      during: '300/day',
+      other: '20/day',
+      ratio: '15×',
+    })
+    expect(v.rows.find((r) => r.metric === 'totalXp')).toMatchObject({ during: `${fmtCompact(300_000)} XP/day`, other: '10,000 XP/day', ratio: '30×' })
+    expect(v.rows.find((r) => r.metric === 'distanceKm')).toMatchObject({ during: '0 km/day', ratio: '—' })
+    expect(v.basis).toBe('1 gap during events (1 day) · 2 gaps on other days (14 days) · 1 gap partly in an event left out')
+    expect(v.perEvent[0]).toMatchObject({ name: 'Community Day', dates: fmtDate('2026-01-18'), gap: `${fmtDate('2026-01-18', { month: 'short', day: 'numeric' })} → ${fmtDate('2026-01-19', { month: 'short', day: 'numeric' })}` })
+    expect(v.perEvent[0].ratios.pokemonCaught).toBe('15×')
+    expect(v.perEvent[1]).toMatchObject({ name: 'GO Fest', gap: null })
+    expect(v.perEvent[1].ratios.pokemonCaught).toBe('—')
+    expect(v.tip).toMatch(/^To measure an event/)
+  })
+
+  it('no tip when every event is measured; dates of a multi-day event', () => {
+    expect(comparisonView(eventComparison(list.slice(0, 4), [cd])).tip).toBeNull()
+    expect(fmtEventDates(fest)).toBe(`${fmtDate('2026-01-21')} – ${fmtDate('2026-01-22')}`)
+  })
+})
+
+describe('busyDayView', () => {
+  const m = snap({ capturedOn: '2026-01-10', capturedTime: '08:00', pokemonCaught: 10_000, distanceKm: 1000, totalXp: 50_000_000 })
+  const n = snap({ capturedOn: '2026-01-10', capturedTime: '20:00', pokemonCaught: 10_360, distanceKm: 1015.5, totalXp: 50_600_000 })
+
+  it('heading with the time span; gains with per-hour rates', () => {
+    const v = busyDayView(busyDays([m, n])[0])
+    expect(v.heading).toBe(`${fmtDate('2026-01-10', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} · 08:00 → 20:00 (12 h) · 2 uploads`)
+    expect(v.lines.map((l) => l.text)).toEqual(['+15.5 km · 1.3 km/hour', '+360 catches · 30/hour', '±0 PokéStops · 0/hour', `+${fmtCompact(600_000)} XP · 50,000 XP/hour`])
+  })
+
+  it('hours and minutes', () => {
+    expect(fmtHours(12)).toBe('12 h')
+    expect(fmtHours(13.5)).toBe('13 h 30 min')
+    expect(fmtHours(0.25)).toBe('15 min')
+  })
+
+  it('no times: no span, no per-hour', () => {
+    const v = busyDayView(busyDays([{ ...m, capturedTime: undefined }, { ...n, capturedTime: undefined }])[0])
+    expect(v.heading).toMatch(/ · 2 uploads$/)
+    expect(v.heading).not.toContain('→')
+    expect(v.lines[1].text).toBe('+360 catches')
   })
 })

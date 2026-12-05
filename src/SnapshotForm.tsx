@@ -5,20 +5,24 @@ import {
   type SnapshotData,
   snapshotFromForm,
   sanityWarnings,
+  savedTrainerNames,
 } from './snapshot'
 import { useSettings } from './settings'
 
 interface FieldDef {
   key: keyof FormValues
   label: string
-  type?: 'date'
+  type?: 'date' | 'time'
   inputMode?: 'numeric' | 'decimal'
   hint?: string
+  /** Blank is normal: no orange "missing" border */
+  optional?: boolean
 }
 
 const FIELDS: FieldDef[] = [
   { key: 'trainerName', label: 'Trainer name' },
   { key: 'capturedOn', label: 'Captured on', type: 'date' },
+  { key: 'capturedTime', label: 'Time', type: 'time', hint: 'optional; for several uploads a day', optional: true },
   { key: 'level', label: 'Level', inputMode: 'numeric' },
   { key: 'levelXpCurrent', label: 'Level XP', inputMode: 'numeric', hint: 'optional; not shown from level 50' },
   { key: 'levelXpRequired', label: 'Level XP needed', inputMode: 'numeric', hint: 'optional' },
@@ -37,10 +41,12 @@ interface Props {
   onSubmit: (data: SnapshotData) => Promise<void> | void
   onCancel?: () => void
   cancelLabel?: string
+  /** Notes beside fields, e.g. where the pre-filled date or name came from (replace the field's own hint) */
+  hints?: Partial<Record<keyof FormValues, string>>
 }
 
 /** Editable values before saving. Errors block saving; warnings don't. */
-export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel, cancelLabel = 'Cancel' }: Props) {
+export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel, cancelLabel = 'Cancel', hints }: Props) {
   const id = useId()
   const unit = useSettings().settings.distanceUnit
   const [values, setValues] = useState<FormValues>(initial)
@@ -50,6 +56,7 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel,
   const result = useMemo(() => snapshotFromForm(values, unit), [values, unit])
   const errors: FormErrors = showErrors && result.errors ? result.errors : {}
   const warnings = useMemo(() => (result.data ? sanityWarnings(result.data, others) : []), [result, others])
+  const names = useMemo(() => savedTrainerNames(others), [others])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -64,7 +71,16 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel,
 
   return (
     <form onSubmit={submit} noValidate style={{ textAlign: 'left', width: '100%', maxWidth: 420 }}>
-      {FIELDS.map(({ key, label, type, inputMode, hint }) => (
+      {names.length > 0 && (
+        <datalist id={`${id}-names`}>
+          {names.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      )}
+      {FIELDS.map(({ key, label, type, inputMode, hint: fieldHint, optional }) => {
+        const hint = hints?.[key] ?? fieldHint
+        return (
         <div key={key} style={{ marginBottom: 8 }}>
           <label htmlFor={`${id}-${key}`} style={{ display: 'block', fontSize: '0.9em' }}>
             {key === 'distanceKm' ? `${label} (${unit})` : label}
@@ -75,6 +91,8 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel,
             name={key}
             type={type ?? 'text'}
             inputMode={inputMode}
+            list={key === 'trainerName' && names.length > 0 ? `${id}-names` : undefined}
+            autoComplete={key === 'trainerName' ? 'off' : undefined}
             value={values[key]}
             onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
             aria-invalid={!!errors[key]}
@@ -84,7 +102,7 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel,
               boxSizing: 'border-box',
               padding: '4px 6px',
               fontSize: '1em',
-              border: `1px solid ${errors[key] ? '#c62828' : values[key] ? '#bbb' : '#ef6c00'}`,
+              border: `1px solid ${errors[key] ? '#c62828' : values[key] || optional ? '#bbb' : '#ef6c00'}`,
               borderRadius: 4,
             }}
           />
@@ -94,7 +112,8 @@ export function SnapshotForm({ initial, others, submitLabel, onSubmit, onCancel,
             </div>
           )}
         </div>
-      ))}
+        )
+      })}
 
       {warnings.length > 0 && (
         <div role="status" aria-label="Warnings" style={{ background: '#fff3e0', border: '1px solid #ef6c00', borderRadius: 4, padding: '6px 10px', margin: '10px 0' }}>

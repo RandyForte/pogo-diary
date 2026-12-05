@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import type { Snapshot } from './snapshot'
 import type { Goal } from './goals'
-import { buildBackup, backupFileName, parseBackup, mergeBackup, mergeGoals } from './backup'
-import { putSnapshots, clearSnapshots, putGoals, clearGoals } from './storage'
+import type { GameEvent } from './events'
+import { buildBackup, backupFileName, parseBackup, mergeBackup, mergeGoals, mergeEvents } from './backup'
+import { putSnapshots, clearSnapshots, putGoals, clearGoals, putEvents, clearEvents } from './storage'
 import { useSettings, type Settings } from './settings'
 import { downloadFile } from './download'
 import { WEEKDAYS, isTime, weeklyReminderIcs, type Weekday } from './reminder'
@@ -13,6 +14,7 @@ const newUid = () =>
 interface Props {
   snapshots: Snapshot[]
   goals: Goal[]
+  events: GameEvent[]
   /** Reload snapshots from storage after an import or clear */
   onDataChanged: () => Promise<void>
 }
@@ -20,7 +22,13 @@ interface Props {
 /** Settings plus backup: export, import (merge, skip duplicates) and clear all */
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-export function DataPanel({ snapshots, goals, onDataChanged }: Props) {
+/** "3 snapshots, 1 goal and 2 events" (zero counts after the first left out) */
+const listCounts = (snapshots: number, goals: number, events: number) => {
+  const parts = [count(snapshots, 'snapshot'), ...(goals ? [count(goals, 'goal')] : []), ...(events ? [count(events, 'event')] : [])]
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+}
+
+export function DataPanel({ snapshots, goals, events, onDataChanged }: Props) {
   const { settings, update } = useSettings()
   const fileRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null)
@@ -36,8 +44,8 @@ export function DataPanel({ snapshots, goals, onDataChanged }: Props) {
   }
 
   const exportAll = () => {
-    downloadFile(JSON.stringify(buildBackup(snapshots, goals), null, 2), backupFileName(), 'application/json')
-    setMessage({ text: `Exported ${count(snapshots.length, 'snapshot')}${goals.length ? ` and ${count(goals.length, 'goal')}` : ''}.` })
+    downloadFile(JSON.stringify(buildBackup(snapshots, goals, events), null, 2), backupFileName(), 'application/json')
+    setMessage({ text: `Exported ${listCounts(snapshots.length, goals.length, events.length)}.` })
   }
 
   const importFile = async (file: File) => {
@@ -45,29 +53,31 @@ export function DataPanel({ snapshots, goals, onDataChanged }: Props) {
     if (!parsed.ok) return setMessage({ text: parsed.error, error: true })
     const { toAdd, duplicates } = mergeBackup(snapshots, parsed.snapshots)
     const goalMerge = mergeGoals(goals, parsed.goals)
+    const eventMerge = mergeEvents(events, parsed.events)
     try {
       await putSnapshots(toAdd)
       await putGoals(goalMerge.toAdd)
+      await putEvents(eventMerge.toAdd)
       await onDataChanged()
     } catch (err) {
       console.error('Import failed:', err)
       return setMessage({ text: 'Could not save the imported snapshots in this browser.', error: true })
     }
-    const parts = [`Imported ${count(toAdd.length, 'snapshot')}`]
-    if (goalMerge.toAdd.length) parts[0] += ` and ${count(goalMerge.toAdd.length, 'goal')}`
-    const dupes = duplicates + goalMerge.duplicates
+    const parts = [`Imported ${listCounts(toAdd.length, goalMerge.toAdd.length, eventMerge.toAdd.length)}`]
+    const dupes = duplicates + goalMerge.duplicates + eventMerge.duplicates
     if (dupes) parts.push(`skipped ${dupes} already in your diary`)
     if (parsed.invalid) parts.push(`skipped ${parsed.invalid} unreadable`)
     setMessage({ text: `${parts.join(', ')}.` })
   }
 
   const clearAll = async () => {
-    const what = `${count(snapshots.length, 'snapshot')}${goals.length ? ` and ${count(goals.length, 'goal')}` : ''}`
+    const what = listCounts(snapshots.length, goals.length, events.length)
     if (!window.confirm(`Delete all ${what} from this browser? Export a backup first if you might want them back.`)) return
     await clearSnapshots()
     await clearGoals()
+    await clearEvents()
     await onDataChanged()
-    setMessage({ text: 'All snapshots and goals deleted.' })
+    setMessage({ text: 'All snapshots, goals and events deleted.' })
   }
 
   return (
@@ -133,10 +143,10 @@ export function DataPanel({ snapshots, goals, onDataChanged }: Props) {
 
       <h3 style={{ marginBottom: 4 }}>Your data</h3>
       <p style={{ color: '#666', fontSize: '0.9em', marginTop: 0 }}>
-        Snapshots and goals are stored only in this browser. Export a backup now and then; clearing site data deletes them.
+        Snapshots, goals and events are stored only in this browser. Export a backup now and then; clearing site data deletes them.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <button type="button" onClick={exportAll} disabled={snapshots.length === 0 && goals.length === 0}>
+        <button type="button" onClick={exportAll} disabled={snapshots.length === 0 && goals.length === 0 && events.length === 0}>
           Export backup
         </button>
         <button type="button" onClick={() => fileRef.current?.click()}>
@@ -154,7 +164,7 @@ export function DataPanel({ snapshots, goals, onDataChanged }: Props) {
             if (file) void importFile(file)
           }}
         />
-        <button type="button" onClick={clearAll} disabled={snapshots.length === 0} style={{ marginLeft: 'auto' }}>
+        <button type="button" onClick={clearAll} disabled={snapshots.length === 0 && goals.length === 0 && events.length === 0} style={{ marginLeft: 'auto' }}>
           Delete all data
         </button>
       </div>

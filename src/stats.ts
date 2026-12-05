@@ -17,6 +17,9 @@ export const isIsoDate = (v: unknown): v is string =>
   !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
   new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
 
+/** Local time of day as HH:MM (24-hour) */
+export const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+
 export const addDays = (iso: string, days: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + Math.round(days) * DAY_MS).toISOString().slice(0, 10)
 
@@ -139,4 +142,41 @@ export const levelEta = (snapshots: SnapshotData[]): LevelEta | null => {
 
   const days = Math.ceil(remainingXp / xpPerDay)
   return { status: 'eta', level: latest.level + 1, remainingXp, xpPerDay, basis, days, date: addDays(latest.capturedOn, days) }
+}
+
+// ── 10c.3 Busy days: first vs last upload of one day ───────────────────────
+
+export interface BusyDay<S extends SnapshotData = SnapshotData> {
+  date: string
+  first: S
+  last: S
+  uploads: number
+  /** Hours between the first and last upload; null unless both have a time */
+  hours: number | null
+  delta: PerMetric<number>
+  /** delta ÷ hours; null without hours */
+  perHour: PerMetric<number> | null
+}
+
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+
+/**
+ * Days with two or more uploads, newest first. Within a day, readings are ordered by total XP (it only goes up,
+ * so this works without times too), ties by time.
+ */
+export const busyDays = <S extends SnapshotData>(snapshots: S[]): BusyDay<S>[] => {
+  const byDate = new Map<string, S[]>()
+  for (const s of snapshots) byDate.set(s.capturedOn, [...(byDate.get(s.capturedOn) ?? []), s])
+  return [...byDate.entries()]
+    .filter(([, list]) => list.length > 1)
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([date, list]) => {
+      const sorted = [...list].sort((a, b) => a.totalXp - b.totalXp || (a.capturedTime ?? '').localeCompare(b.capturedTime ?? ''))
+      const first = sorted[0]
+      const last = sorted[sorted.length - 1]
+      const mins = first.capturedTime && last.capturedTime ? minutes(last.capturedTime) - minutes(first.capturedTime) : null
+      const hours = mins !== null && mins > 0 ? mins / 60 : null
+      const delta = perMetric((m) => last[m] - first[m])
+      return { date, first, last, uploads: list.length, hours, delta, perHour: hours ? perMetric((m) => delta[m] / hours) : null }
+    })
 }

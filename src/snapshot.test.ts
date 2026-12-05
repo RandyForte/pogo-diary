@@ -8,6 +8,9 @@ import {
   snapshotFromForm,
   groupByTrainer,
   sanityWarnings,
+  editDistance,
+  suggestTrainerName,
+  savedTrainerNames,
 } from './snapshot'
 
 const fields = {
@@ -39,6 +42,7 @@ describe('form ↔ snapshot', () => {
     expect(v).toEqual({
       trainerName: '',
       capturedOn: '2026-12-04',
+      capturedTime: '',
       level: '47',
       levelXpCurrent: '',
       levelXpRequired: '',
@@ -79,6 +83,13 @@ describe('form ↔ snapshot', () => {
     expect(formFromFields({ ...fields, distanceKm: 1609.344 }, '2026-12-04', 'mi').distanceKm).toBe('1000')
   })
 
+  it('capture time is optional: kept when given, absent when blank', () => {
+    const withTime = snap({ capturedTime: '08:15' })
+    expect(snapshotFromForm(formFromSnapshot(withTime))).toEqual({ data: withTime, errors: null })
+    expect(formFromFields(fields, '2026-12-04', 'km', '21:40').capturedTime).toBe('21:40')
+    expect(snapshotFromForm(formFromSnapshot(snap())).data).not.toHaveProperty('capturedTime')
+  })
+
   it('level XP is optional', () => {
     const v = { ...formFromSnapshot(snap()), levelXpCurrent: '', levelXpRequired: '' }
     expect(snapshotFromForm(v).data?.levelXp).toBeNull()
@@ -88,6 +99,7 @@ describe('form ↔ snapshot', () => {
     const v: FormValues = {
       trainerName: ' ',
       capturedOn: '',
+      capturedTime: '25:00',
       level: '99',
       levelXpCurrent: '5',
       levelXpRequired: '',
@@ -103,6 +115,7 @@ describe('form ↔ snapshot', () => {
         trainerName: 'Required',
         capturedOn: 'Required',
         startDate: 'Not a valid date',
+        capturedTime: 'Not a valid time',
         level: 'Must be 1–80',
         levelXpRequired: 'Fill in both, or neither',
         distanceKm: 'Not a distance',
@@ -173,9 +186,18 @@ describe('sanityWarnings', () => {
 
   it('same-day duplicate and level going down', () => {
     const w = sanityWarnings(snap({ capturedOn: '2025-07-13', level: 46 }), [prev], today)
-    expect(w).toContain('There is already a snapshot for Lilyp101 on 2025-07-13.')
+    expect(w).toContain('There is already a snapshot for Lilyp101 on 2025-07-13. Add the time to keep both.')
     const w2 = sanityWarnings(snap({ level: 46 }), [prev], today)
     expect(w2).toContain('Level went down since 2025-07-13 (47 → 46).')
+  })
+
+  it('several uploads on one day are fine when their times differ', () => {
+    const morning = { ...prev, capturedTime: '08:10' }
+    const evening = snap({ capturedOn: '2025-07-13', capturedTime: '21:40', pokemonCaught: prev.pokemonCaught + 300 })
+    expect(sanityWarnings(evening, [morning], today).filter((x) => x.startsWith('There is already'))).toEqual([])
+    expect(sanityWarnings({ ...evening, capturedTime: '08:10' }, [morning], today)).toContain(
+      'There is already a snapshot for Lilyp101 on 2025-07-13 at 08:10.',
+    )
   })
 
   it('only compares with the same trainer (case-insensitive)', () => {
@@ -183,5 +205,48 @@ describe('sanityWarnings', () => {
     expect(sanityWarnings(snap(), [other], today)).toEqual([])
     const sameDifferentCase = snap({ trainerName: 'LILYP101', capturedOn: '2025-07-13', pokemonCaught: 999999 })
     expect(sanityWarnings(snap(), [sameDifferentCase], today)).toHaveLength(1)
+  })
+})
+
+describe('trainer name suggestion (10c.1)', () => {
+  const saved = [
+    snap({ trainerName: 'Lilyp101', capturedOn: '2025-07-20' }),
+    snap({ trainerName: 'AshKetch', capturedOn: '2025-07-25' }),
+    snap({ trainerName: 'Mo', capturedOn: '2025-07-01' }),
+  ]
+
+  it('edit distance', () => {
+    expect(editDistance('lilyp101', 'lilypl01')).toBe(1)
+    expect(editDistance('abc', 'abc')).toBe(0)
+    expect(editDistance('', 'abc')).toBe(3)
+    expect(editDistance('kitten', 'sitting')).toBe(3)
+  })
+
+  it('no OCR name → the most recently updated saved trainer', () => {
+    expect(suggestTrainerName(null, saved)).toEqual({ name: 'AshKetch', reason: 'saved-trainer' })
+    expect(suggestTrainerName('  ', saved)).toEqual({ name: 'AshKetch', reason: 'saved-trainer' })
+    expect(suggestTrainerName(null, [])).toEqual({ name: '', reason: null })
+  })
+
+  it('same name ignoring case → the saved spelling', () => {
+    expect(suggestTrainerName('lilyp101', saved)).toEqual({ name: 'Lilyp101', reason: 'matched-saved' })
+    expect(suggestTrainerName('Lilyp101', saved)).toEqual({ name: 'Lilyp101', reason: null })
+  })
+
+  it('an OCR slip or two away from exactly one saved name → that name', () => {
+    expect(suggestTrainerName('Lilypl01', saved)).toEqual({ name: 'Lilyp101', reason: 'matched-saved' }) // 1 → l
+    expect(suggestTrainerName('AshKetcn', saved)).toEqual({ name: 'AshKetch', reason: 'matched-saved' })
+    expect(suggestTrainerName('LiIypl0l', saved)).toEqual({ name: 'LiIypl0l', reason: null }) // too far: a new trainer
+  })
+
+  it('short names allow one slip only; ambiguous matches keep the OCR reading', () => {
+    expect(suggestTrainerName('Mx', saved)).toEqual({ name: 'Mo', reason: 'matched-saved' })
+    expect(suggestTrainerName('Bob', saved)).toEqual({ name: 'Bob', reason: null })
+    const twins = [snap({ trainerName: 'Abc1' }), snap({ trainerName: 'Abc3' })]
+    expect(suggestTrainerName('Abc2', twins)).toEqual({ name: 'Abc2', reason: null })
+  })
+
+  it('saved names for the suggestions list', () => {
+    expect(savedTrainerNames(saved)).toEqual(['AshKetch', 'Lilyp101', 'Mo'])
   })
 })

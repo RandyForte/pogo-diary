@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–12 (event tags, year in review, medals) are next.
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10 (event tags), 10b (date from the screenshot) and 10c (busy days, capture time, trainer name default) are built, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
 
 ## Working on this project
 
@@ -39,27 +39,30 @@ Vite 4 + React 18 + TypeScript · Tesseract.js 7 · uPlot · IndexedDB via idb-k
 
 ## Code map (`src/`)
 
-Pipeline: screenshot → `ocr.ts` → `extract.ts` → confirm form → `storage.ts` → `stats.ts` → dashboard.
+Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the date) → confirm form → `storage.ts` → `stats.ts` → dashboard.
 
 | File | Role |
 |---|---|
 | `preprocess.ts` | Pure RGBA image ops. `prepareForOcr` = fit to 640px wide → darkest-channel grayscale |
 | `ocr.ts` | One reused Tesseract worker, sparse-text mode (PSM 11), self-hosted assets; `recognizeScreenshot()` |
 | `ocrUtils.ts` | `flattenWords` (Tesseract blocks → `{text, confidence, bbox}`), browser image/canvas helpers |
+| `photoDate.ts` | Capture date + time from image metadata (EXIF/XMP), file name, or file date; hint text for the form |
 | `parse.ts` | `parseNumber` / `parseDistance` / `parseDate`, return null instead of guessing; `fromKm` |
 | `extract.ts` | `extractFields(words)`: fuzzy label match → value right of it on the same row; level, XP bar, trainer name |
-| `snapshot.ts` | Snapshot types, form ↔ snapshot validation, `groupByTrainer`, `sanityWarnings` |
-| `storage.ts` | IndexedDB CRUD: snapshots in `pogo-diary` / `snapshots`, goals in `pogo-diary-goals` / `goals` |
-| `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, date helpers (`daysBetween`, `isIsoDate`) |
+| `snapshot.ts` | Snapshot types, form ↔ snapshot validation, `groupByTrainer`, `byCapture`, `sanityWarnings`, `suggestTrainerName` |
+| `storage.ts` | IndexedDB CRUD: snapshots in `pogo-diary` / `snapshots`, goals in `pogo-diary-goals` / `goals`, events in `pogo-diary-events` / `events` |
+| `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, `busyDays`, date helpers (`daysBetween`, `isIsoDate`, `isTime`) |
 | `goals.ts` | Goal types; `goalPace` (reached / missed / needed vs current pace, projected date), `goalProgress` (since the goal was set), goal form validation |
+| `events.ts` | Game-wide events, form validation, presets; `eventComparison` (gaps mostly in events vs none) |
 | `dashboardData.ts` | Pure shaping/formatting for the dashboard and chart series |
-| `backup.ts` | Export JSON (`{app, version: 2, exportedAt, snapshots, goals}`; v1 = no goals, still read), validate + merge on import |
+| `backup.ts` | Export JSON (`{app, version: 3, exportedAt, snapshots, goals, events}`; v1–2 still read), validate + merge on import |
 | `serviceWorker.ts` | Registers `sw.js` (production only); new-version-waiting → banner → skip waiting → reload |
 | `reminder.ts` | Weekly reminder `.ics` (RRULE, floating local time, RFC 5545 escaping/folding) |
 | `download.ts` | Save generated text as a file |
 | `settings.tsx` | Date format + distance unit in localStorage, React context |
 | `App.tsx` | Screenshot queue (multi-pick, paste, drag-drop), review/confirm, layout, footer |
 | `Dashboard.tsx`, `charts/` | Tiles, since-last card, next level, goals, one `MetricCard` per metric (uPlot) |
+| `EventsSection.tsx`, `charts/eventMarks.ts` | Event list/form + comparison tables; event strips along the top of each chart |
 | `GoalsSection.tsx` | Goal cards (status, pace, progress meter) + add / edit / delete form |
 | `SnapshotForm.tsx`, `SnapshotList.tsx`, `DataPanel.tsx`, `ScreenshotPreview.tsx`, `OcrDebug.tsx` | UI pieces |
 
@@ -77,6 +80,7 @@ precache list and a content-hash version). `public/manifest.webmanifest` uses re
 - **Distances are stored in km, always.** Only display converts: the dashboard converts once (`inDisplayUnit`),
   the list/form convert on display, and form input is parsed in the chosen unit.
 - **Trainer names are matched case-insensitively** (`trainerKey`).
+- **`capturedTime` is optional** (HH:MM, absent when unknown). Daily maths uses one reading per day; only `busyDays` looks within a day.
 - **Rates are averaged over each gap between uploads**; same-day uploads collapse to the one with the most XP
   (`onePerDay`). "× average" compares with the lifetime average *as of the start* of the gap.
 - **Charts follow the dataviz skill**: one series per chart in `#257de0`, no dual axes, a data table under every

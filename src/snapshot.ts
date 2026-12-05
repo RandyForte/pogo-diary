@@ -2,12 +2,14 @@
 // grouping by trainer, and sanity warnings. No storage or UI here.
 import { type ExtractedFields, MAX_LEVEL } from './extract'
 import { parseNumber, parseDistance, fromKm, type DistanceUnit } from './parse'
-import { daysBetween, isIsoDate } from './stats'
+import { daysBetween, isIsoDate, isTime } from './stats'
 
 export interface SnapshotData {
   trainerName: string
   /** ISO date the screenshot was taken */
   capturedOn: string
+  /** Local time it was taken, HH:MM; absent when unknown (older snapshots, screenshots without a time) */
+  capturedTime?: string
   level: number
   levelXp: { current: number; required: number } | null
   distanceKm: number
@@ -28,6 +30,8 @@ export interface Snapshot extends SnapshotData {
 export interface FormValues {
   trainerName: string
   capturedOn: string
+  /** HH:MM or empty */
+  capturedTime: string
   level: string
   levelXpCurrent: string
   levelXpRequired: string
@@ -49,10 +53,16 @@ const str = (v: number | string | null | undefined) => (v === null || v === unde
 const distStr = (km: number | null, unit: DistanceUnit) =>
   km === null ? '' : unit === 'km' ? String(km) : String(Math.round(fromKm(km, unit) * 10) / 10)
 
-/** Pre-fill the form from OCR results; captured-on defaults to today */
-export const formFromFields = (f: ExtractedFields, capturedOn = todayIso(), unit: DistanceUnit = 'km'): FormValues => ({
+/** Pre-fill the form from OCR results; captured-on defaults to today, time to blank */
+export const formFromFields = (
+  f: ExtractedFields,
+  capturedOn = todayIso(),
+  unit: DistanceUnit = 'km',
+  capturedTime = '',
+): FormValues => ({
   trainerName: f.trainerName ?? '',
   capturedOn,
+  capturedTime,
   level: str(f.level),
   levelXpCurrent: str(f.levelXp?.current),
   levelXpRequired: str(f.levelXp?.required),
@@ -67,6 +77,7 @@ export const formFromFields = (f: ExtractedFields, capturedOn = todayIso(), unit
 export const formFromSnapshot = (s: SnapshotData, unit: DistanceUnit = 'km'): FormValues => ({
   trainerName: s.trainerName,
   capturedOn: s.capturedOn,
+  capturedTime: s.capturedTime ?? '',
   level: str(s.level),
   levelXpCurrent: str(s.levelXp?.current),
   levelXpRequired: str(s.levelXp?.required),
@@ -101,6 +112,8 @@ export const snapshotFromForm = (
   }
   const capturedOn = date('capturedOn')
   const startDate = date('startDate')
+  const capturedTime = (v.capturedTime ?? '').trim()
+  if (capturedTime && !isTime(capturedTime)) errors.capturedTime = 'Not a valid time'
 
   const int = (key: 'level' | 'pokemonCaught' | 'pokestopsVisited' | 'totalXp' | 'levelXpCurrent' | 'levelXpRequired', optional = false) => {
     const s = v[key].trim()
@@ -133,6 +146,7 @@ export const snapshotFromForm = (
     data: {
       trainerName,
       capturedOn,
+      ...(capturedTime ? { capturedTime } : {}),
       level: level!,
       levelXp: xpCurrent !== null && xpRequired !== null ? { current: xpCurrent, required: xpRequired } : null,
       distanceKm: distanceKm!,
@@ -144,6 +158,10 @@ export const snapshotFromForm = (
     errors: null,
   }
 }
+
+/** Oldest first: by date, then time (no time sorts first within its day) */
+export const byCapture = (a: SnapshotData, b: SnapshotData) =>
+  a.capturedOn.localeCompare(b.capturedOn) || (a.capturedTime ?? '').localeCompare(b.capturedTime ?? '')
 
 /** Trainer names are compared case-insensitively (OCR and typing vary) */
 export const trainerKey = (name: string) => name.trim().toLowerCase()
@@ -157,7 +175,7 @@ export const groupByTrainer = <T extends SnapshotData>(snapshots: T[]): { traine
   }
   return [...groups.values()]
     .map((list) => {
-      const sorted = [...list].sort((a, b) => a.capturedOn.localeCompare(b.capturedOn))
+      const sorted = [...list].sort(byCapture)
       // Display the most recently used spelling
       return { trainerName: sorted[sorted.length - 1].trainerName, snapshots: sorted }
     })
@@ -186,8 +204,14 @@ export const sanityWarnings = (draft: SnapshotData, others: SnapshotData[], toda
   const same = others.filter((o) => trainerKey(o.trainerName) === trainerKey(draft.trainerName))
   if (same.length === 0) return warnings
 
-  if (same.some((o) => o.capturedOn === draft.capturedOn))
-    warnings.push(`There is already a snapshot for ${draft.trainerName} on ${draft.capturedOn}.`)
+  // Several uploads a day are fine (start and end of a busy day) as long as their times differ
+  const sameMoment = same.find(
+    (o) => o.capturedOn === draft.capturedOn && (!o.capturedTime || !draft.capturedTime || o.capturedTime === draft.capturedTime),
+  )
+  if (sameMoment)
+    warnings.push(
+      `There is already a snapshot for ${draft.trainerName} on ${draft.capturedOn}${sameMoment.capturedTime ? ` at ${sameMoment.capturedTime}` : ''}.${draft.capturedTime && sameMoment.capturedTime ? '' : ' Add the time to keep both.'}`,
+    )
 
   const starts = [...new Set(same.map((o) => o.startDate))]
   if (!starts.includes(draft.startDate))
@@ -214,3 +238,49 @@ export const sanityWarnings = (draft: SnapshotData, others: SnapshotData[], toda
   if (prev && draft.level < prev.level) warnings.push(`Level went down since ${prev.capturedOn} (${prev.level} → ${draft.level}).`)
   return warnings
 }
+
+// ── 10c.1 Trainer name suggestion ──────────────────────────────────────────
+
+/** Edit distance (insertions, deletions, substitutions) */
+export const editDistance = (a: string, b: string): number => {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prev = cur
+  }
+  return prev[b.length]
+}
+
+/** OCR slips allowed when matching a saved name: 1 for short names, 2 from 8 letters */
+const slips = (name: string) => (name.length >= 8 ? 2 : 1)
+
+export interface NameSuggestion {
+  name: string
+  /** Why the name differs from what OCR read; null when it's OCR's own reading */
+  reason: 'saved-trainer' | 'matched-saved' | null
+}
+
+/**
+ * Trainer name for the confirm form. OCR found nothing → the most recently updated saved trainer. OCR's reading
+ * equals a saved name ignoring case, or is within an OCR slip or two of exactly one saved name → that saved
+ * spelling. Otherwise OCR's reading (a new trainer).
+ */
+export const suggestTrainerName = (ocrName: string | null, saved: SnapshotData[]): NameSuggestion => {
+  const groups = groupByTrainer(saved)
+  if (!ocrName?.trim()) {
+    const latest = [...saved].sort(byCapture).pop()
+    if (!latest) return { name: '', reason: null }
+    const group = groups.find((g) => trainerKey(g.trainerName) === trainerKey(latest.trainerName))!
+    return { name: group.trainerName, reason: 'saved-trainer' }
+  }
+  const key = trainerKey(ocrName)
+  const exact = groups.find((g) => trainerKey(g.trainerName) === key)
+  if (exact) return { name: exact.trainerName, reason: exact.trainerName === ocrName.trim() ? null : 'matched-saved' }
+  const close = groups.filter((g) => editDistance(trainerKey(g.trainerName), key) <= slips(key))
+  if (close.length === 1) return { name: close[0].trainerName, reason: 'matched-saved' }
+  return { name: ocrName.trim(), reason: null }
+}
+
+/** Saved trainer names (latest spelling of each), for suggestions in the name field */
+export const savedTrainerNames = (saved: SnapshotData[]) => groupByTrainer(saved).map((g) => g.trainerName)

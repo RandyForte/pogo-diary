@@ -9,6 +9,9 @@ interface Props {
   onDelete: (id: string) => void
 }
 
+/** "2025-07-20" or "2025-07-20 08:15" */
+const when = (s: Snapshot) => (s.capturedTime ? `${s.capturedOn} ${s.capturedTime}` : s.capturedOn)
+
 const cell = { padding: '3px 8px', textAlign: 'right' as const, fontVariantNumeric: 'tabular-nums' as const }
 
 /** Saved snapshots, one table per trainer, oldest first */
@@ -41,22 +44,25 @@ export function SnapshotList({ snapshots, onEdit, onDelete }: Props) {
               <tbody>
                 {list.map((s) => (
                   <tr key={s.id}>
-                    <td style={{ ...cell, textAlign: 'left' }}>{s.capturedOn}</td>
+                    <td style={{ ...cell, textAlign: 'left', whiteSpace: 'nowrap' }}>
+                      {s.capturedOn}
+                      {s.capturedTime && <span style={{ color: '#666' }}> {s.capturedTime}</span>}
+                    </td>
                     <td style={cell}>{s.level}</td>
                     <td style={cell}>{fmt(fromKm(s.distanceKm, unit), 1)}</td>
                     <td style={cell}>{fmt(s.pokemonCaught)}</td>
                     <td style={cell}>{fmt(s.pokestopsVisited)}</td>
                     <td style={cell}>{fmt(s.totalXp)}</td>
                     <td style={{ ...cell, whiteSpace: 'nowrap' }}>
-                      <button type="button" onClick={() => onEdit(s.id)} aria-label={`Edit snapshot from ${s.capturedOn}`}>
+                      <button type="button" onClick={() => onEdit(s.id)} aria-label={`Edit snapshot from ${when(s)}`}>
                         Edit
                       </button>{' '}
                       <button
                         type="button"
                         onClick={() => {
-                          if (window.confirm(`Delete the ${s.capturedOn} snapshot for ${s.trainerName}?`)) onDelete(s.id)
+                          if (window.confirm(`Delete the ${when(s)} snapshot for ${s.trainerName}?`)) onDelete(s.id)
                         }}
-                        aria-label={`Delete snapshot from ${s.capturedOn}`}
+                        aria-label={`Delete snapshot from ${when(s)}`}
                       >
                         Delete
                       </button>

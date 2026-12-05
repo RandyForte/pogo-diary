@@ -1,9 +1,24 @@
 import { useState, useRef, useMemo, useEffect, type DragEvent } from 'react'
 import { recognizeScreenshot, type OcrResult } from './ocr'
 import { extractFields } from './extract'
-import { type Snapshot, type SnapshotData, formFromFields, formFromSnapshot } from './snapshot'
-import { listSnapshots, addSnapshot, updateSnapshot, deleteSnapshot, listGoals, addGoal, updateGoal, deleteGoal } from './storage'
+import { type Snapshot, type SnapshotData, formFromFields, formFromSnapshot, todayIso, suggestTrainerName } from './snapshot'
+import { type PhotoDate, photoDate, photoDateHint } from './photoDate'
+import {
+  listSnapshots,
+  addSnapshot,
+  updateSnapshot,
+  deleteSnapshot,
+  listGoals,
+  addGoal,
+  updateGoal,
+  deleteGoal,
+  listEvents,
+  addEvent,
+  updateEvent,
+  deleteEvent,
+} from './storage'
 import type { Goal, GoalData } from './goals'
+import type { GameEvent, EventData } from './events'
 import { SnapshotForm } from './SnapshotForm'
 import { SnapshotList } from './SnapshotList'
 import { Dashboard } from './Dashboard'
@@ -20,6 +35,8 @@ interface QueueItem {
   dataUrl: string
   status: 'waiting' | 'reading' | 'ready' | 'error'
   result?: OcrResult
+  /** When the screenshot was taken (metadata / file name / file date); null = not found, use today */
+  taken: PhotoDate | null
 }
 
 let nextId = 0
@@ -31,6 +48,26 @@ const readAsDataUrl = (file: File) =>
     reader.onerror = () => reject(reader.error)
     reader.readAsDataURL(file)
   })
+
+const readBytes = (file: File) =>
+  typeof file.arrayBuffer === 'function'
+    ? file.arrayBuffer().then((b) => new Uint8Array(b))
+    : new Promise<Uint8Array>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
+        reader.onerror = () => reject(reader.error)
+        reader.readAsArrayBuffer(file)
+      })
+
+/** Capture date for a picked file; never fails the upload (no date → today) */
+const takenOn = async (file: File): Promise<PhotoDate | null> => {
+  try {
+    return photoDate({ bytes: await readBytes(file), name: file.name, lastModified: file.lastModified }, todayIso())
+  } catch (err) {
+    console.warn('Could not read the screenshot date:', err)
+    return null
+  }
+}
 
 const imagesOnly = (files: Iterable<File>) => [...files].filter((f) => f.type.startsWith('image/'))
 
@@ -44,6 +81,7 @@ function AppMain() {
   const [notice, setNotice] = useState<string | null>(null)
   const [snapshots, setSnapshots] = useState<Snapshot[]>([])
   const [goals, setGoals] = useState<Goal[]>([])
+  const [events, setEvents] = useState<GameEvent[]>([])
   /** Set when a new version has been downloaded: calling it switches over and reloads */
   const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -55,6 +93,11 @@ function AppMain() {
   const fields = useMemo(
     () => (current?.result ? extractFields(current.result.words, { dateOrder: settings.dateFormat }) : null),
     [current?.result, settings.dateFormat],
+  )
+  // Worked out once per screenshot (not on every save), so the form's initial values stay put
+  const nameSuggestion = useMemo(
+    () => (fields ? suggestTrainerName(fields.trainerName, snapshots) : null),
+    [fields],
   )
 
   const reloadSnapshots = async () => {
@@ -75,9 +118,19 @@ function AppMain() {
     }
   }
 
+  const reloadEvents = async () => {
+    try {
+      setEvents(await listEvents())
+    } catch (err) {
+      console.error('Loading events failed:', err)
+      setError('Could not load saved events from this browser.')
+    }
+  }
+
   useEffect(() => {
     void reloadSnapshots()
     void reloadGoals()
+    void reloadEvents()
     startServiceWorker((apply) => setApplyUpdate(() => apply))
   }, [])
 
@@ -94,7 +147,13 @@ function AppMain() {
     try {
       const items = await Promise.all(
         images.map(
-          async (f): Promise<QueueItem> => ({ id: `shot-${nextId++}`, name: f.name, dataUrl: await readAsDataUrl(f), status: 'waiting' }),
+          async (f): Promise<QueueItem> => ({
+            id: `shot-${nextId++}`,
+            name: f.name,
+            dataUrl: await readAsDataUrl(f),
+            status: 'waiting',
+            taken: await takenOn(f),
+          }),
         ),
       )
       setQueue((q) => [...q, ...items])
@@ -161,7 +220,7 @@ function AppMain() {
     try {
       const saved = await addSnapshot(data)
       setSnapshots((list) => [...list, saved])
-      setNotice(`Saved snapshot for ${saved.trainerName} on ${saved.capturedOn}.${moreText}`)
+      setNotice(`Saved snapshot for ${saved.trainerName} on ${saved.capturedOn}${saved.capturedTime ? ` at ${saved.capturedTime}` : ''}.${moreText}`)
       dropCurrent()
     } catch (err) {
       console.error('Saving snapshot failed:', err)
@@ -212,6 +271,28 @@ function AppMain() {
     } catch (err) {
       console.error('Deleting goal failed:', err)
       setError('Could not delete the goal in this browser.')
+    }
+  }
+
+  // ── Events ───────────────────────────────────────────────────────────────
+
+  const saveEvent = async (data: EventData, id: string | null) => {
+    try {
+      const saved = id ? await updateEvent(id, data) : await addEvent(data)
+      setEvents((list) => (id ? list.map((e) => (e.id === id ? saved : e)) : [...list, saved]))
+    } catch (err) {
+      console.error('Saving event failed:', err)
+      setError('Could not save the event in this browser.')
+    }
+  }
+
+  const removeEvent = async (id: string) => {
+    try {
+      await deleteEvent(id)
+      setEvents((list) => list.filter((e) => e.id !== id))
+    } catch (err) {
+      console.error('Deleting event failed:', err)
+      setError('Could not delete the event in this browser.')
     }
   }
 
@@ -296,7 +377,19 @@ function AppMain() {
                   <h3 style={{ marginTop: 0 }}>Check the values, then save</h3>
                   <SnapshotForm
                     key={`${current.id}-${settings.distanceUnit}`}
-                    initial={formFromFields(fields, undefined, settings.distanceUnit)}
+                    initial={{
+                      ...formFromFields(fields, current.taken?.date, settings.distanceUnit, current.taken?.time ?? ''),
+                      trainerName: nameSuggestion?.name ?? '',
+                    }}
+                    hints={{
+                      capturedOn: photoDateHint(current.taken),
+                      ...(current.taken?.time ? { capturedTime: photoDateHint(current.taken) } : {}),
+                      ...(nameSuggestion?.reason === 'saved-trainer'
+                        ? { trainerName: 'not read from the screenshot; your saved trainer' }
+                        : nameSuggestion?.reason === 'matched-saved'
+                          ? { trainerName: `matched to your saved trainer; read as “${fields.trainerName}”` }
+                          : {}),
+                    }}
                     others={snapshots}
                     submitLabel="Save snapshot"
                     onSubmit={saveNew}
@@ -325,7 +418,15 @@ function AppMain() {
 
       {snapshots.length > 0 && (
         <div style={{ marginTop: 32 }}>
-          <Dashboard snapshots={snapshots} goals={goals} onSaveGoal={saveGoal} onDeleteGoal={removeGoal} />
+          <Dashboard
+            snapshots={snapshots}
+            goals={goals}
+            onSaveGoal={saveGoal}
+            onDeleteGoal={removeGoal}
+            events={events}
+            onSaveEvent={saveEvent}
+            onDeleteEvent={removeEvent}
+          />
         </div>
       )}
 
@@ -352,9 +453,10 @@ function AppMain() {
       <DataPanel
         snapshots={snapshots}
         goals={goals}
+        events={events}
         onDataChanged={async () => {
           setEditingId(null)
-          await Promise.all([reloadSnapshots(), reloadGoals()])
+          await Promise.all([reloadSnapshots(), reloadGoals(), reloadEvents()])
         }}
       />
 

@@ -1,11 +1,12 @@
 // Export / import of all snapshots and goals as a JSON file. Pure: building, validating and merging; no DOM or storage.
-// Version 1 = snapshots only; version 2 adds goals. Older files are still read (no goals).
-import { type Snapshot, trainerKey } from './snapshot'
+// Version 1 = snapshots only; 2 adds goals; 3 adds events. Older files are still read (missing lists = empty).
+import { type Snapshot, trainerKey, byCapture } from './snapshot'
 import type { Goal } from './goals'
-import { METRICS, isIsoDate } from './stats'
+import type { GameEvent } from './events'
+import { METRICS, isIsoDate, isTime } from './stats'
 
 export const BACKUP_APP = 'pogo-diary'
-export const BACKUP_VERSION = 2
+export const BACKUP_VERSION = 3
 
 export interface Backup {
   app: typeof BACKUP_APP
@@ -13,18 +14,20 @@ export interface Backup {
   exportedAt: string
   snapshots: Snapshot[]
   goals: Goal[]
+  events: GameEvent[]
 }
 
-export const buildBackup = (snapshots: Snapshot[], goals: Goal[] = [], now = new Date()): Backup => ({
+export const buildBackup = (snapshots: Snapshot[], goals: Goal[] = [], events: GameEvent[] = [], now = new Date()): Backup => ({
   app: BACKUP_APP,
   version: BACKUP_VERSION,
   exportedAt: now.toISOString(),
   snapshots: [...snapshots].sort(
-    (a, b) => trainerKey(a.trainerName).localeCompare(trainerKey(b.trainerName)) || a.capturedOn.localeCompare(b.capturedOn),
+    (a, b) => trainerKey(a.trainerName).localeCompare(trainerKey(b.trainerName)) || byCapture(a, b),
   ),
   goals: [...goals].sort(
     (a, b) => trainerKey(a.trainerName).localeCompare(trainerKey(b.trainerName)) || a.targetDate.localeCompare(b.targetDate),
   ),
+  events: [...events].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name)),
 })
 
 /** Local date in the file name: pogo-diary-2026-12-04.json */
@@ -59,6 +62,7 @@ export const validSnapshot = (v: unknown): Snapshot | null => {
     createdAt: typeof s.createdAt === 'string' ? s.createdAt : new Date(0).toISOString(),
     trainerName: s.trainerName.trim(),
     capturedOn: s.capturedOn,
+    ...(isTime(s.capturedTime) ? { capturedTime: s.capturedTime } : {}),
     startDate: s.startDate,
     level: s.level,
     levelXp: xp ? { current: xp.current as number, required: xp.required as number } : null,
@@ -96,8 +100,31 @@ export const validGoal = (v: unknown): Goal | null => {
   }
 }
 
+/** Shape check for one imported event; returns a clean GameEvent or null */
+export const validEvent = (v: unknown): GameEvent | null => {
+  if (!v || typeof v !== 'object') return null
+  const e = v as Record<string, unknown>
+  if (
+    typeof e.id !== 'string' ||
+    !e.id ||
+    typeof e.name !== 'string' ||
+    !e.name.trim() ||
+    !isIsoDate(e.startDate) ||
+    !isIsoDate(e.endDate) ||
+    e.endDate < e.startDate
+  )
+    return null
+  return {
+    id: e.id,
+    createdAt: typeof e.createdAt === 'string' ? e.createdAt : new Date(0).toISOString(),
+    name: e.name.trim(),
+    startDate: e.startDate,
+    endDate: e.endDate,
+  }
+}
+
 export type ParsedBackup =
-  | { ok: true; snapshots: Snapshot[]; goals: Goal[]; invalid: number }
+  | { ok: true; snapshots: Snapshot[]; goals: Goal[]; events: GameEvent[]; invalid: number }
   | { ok: false; error: string }
 
 /** Parse a backup file's text. Bad records are counted and skipped; a bad file is an error. */
@@ -116,7 +143,10 @@ export const parseBackup = (text: string): ParsedBackup => {
   const snapshots = b.snapshots.map(validSnapshot).filter((s): s is Snapshot => s !== null)
   const rawGoals: unknown[] = Array.isArray(b.goals) ? b.goals : [] // version 1 files have none
   const goals = rawGoals.map(validGoal).filter((g): g is Goal => g !== null)
-  return { ok: true, snapshots, goals, invalid: b.snapshots.length - snapshots.length + rawGoals.length - goals.length }
+  const rawEvents: unknown[] = Array.isArray(b.events) ? b.events : [] // version 1–2 files have none
+  const events = rawEvents.map(validEvent).filter((e): e is GameEvent => e !== null)
+  const invalid = b.snapshots.length - snapshots.length + rawGoals.length - goals.length + rawEvents.length - events.length
+  return { ok: true, snapshots, goals, events, invalid }
 }
 
 /** Same reading: same trainer, same day, same total XP (catches re-imports of snapshots saved separately) */
@@ -152,6 +182,23 @@ export const mergeGoals = (existing: Goal[], incoming: Goal[]): { toAdd: Goal[];
     ids.add(g.id)
     keys.add(goalKey(g))
     toAdd.push(g)
+  }
+  return { toAdd, duplicates: incoming.length - toAdd.length }
+}
+
+/** Same event: same name (case ignored) and dates */
+const eventKey = (e: GameEvent) => `${e.name.trim().toLowerCase()}|${e.startDate}|${e.endDate}`
+
+/** Which incoming events to add: skips same id or same event; never overwrites */
+export const mergeEvents = (existing: GameEvent[], incoming: GameEvent[]): { toAdd: GameEvent[]; duplicates: number } => {
+  const ids = new Set(existing.map((e) => e.id))
+  const keys = new Set(existing.map(eventKey))
+  const toAdd: GameEvent[] = []
+  for (const e of incoming) {
+    if (ids.has(e.id) || keys.has(eventKey(e))) continue
+    ids.add(e.id)
+    keys.add(eventKey(e))
+    toAdd.push(e)
   }
   return { toAdd, duplicates: incoming.length - toAdd.length }
 }

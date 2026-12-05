@@ -106,4 +106,18 @@ describe('Dashboard', () => {
     render(<Dashboard snapshots={ash} />)
     expect(screen.getByText(/Rates are averaged over each gap between uploads/)).toBeTruthy()
   })
+
+  it('10c.3 busy days card: first vs last upload of a day with 2+ uploads', () => {
+    const morning = snap({ capturedOn: '2026-01-11', capturedTime: '08:00', pokemonCaught: 10_730, totalXp: 51_430_000 })
+    const evening = snap({ capturedOn: '2026-01-11', capturedTime: '20:00', pokemonCaught: 11_090, totalXp: 52_030_000 })
+    render(<Dashboard snapshots={[...ash.slice(0, 2), morning, evening]} />)
+    const card = screen.getByRole('group', { name: 'Busy days' })
+    expect(card.textContent).toContain('08:00 → 20:00 (12 h) · 2 uploads')
+    expect(within(card).getByText('+360 catches · 30/hour')).toBeTruthy()
+  })
+
+  it('no busy days card with one upload per day', () => {
+    render(<Dashboard snapshots={ash} />)
+    expect(screen.queryByRole('group', { name: 'Busy days' })).toBeNull()
+  })
 })
