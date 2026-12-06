@@ -141,6 +141,12 @@ describe('validGoal', () => {
     expect(validGoal({ ...noCreated, extra: 1 })).toEqual({ ...g(), createdAt: '1970-01-01T00:00:00.000Z' })
   })
 
+  it('keeps the level of a level goal, drops a bad one', () => {
+    expect(validGoal({ ...g({ metric: 'totalXp', target: 85_853_000 }), level: 70 })).toEqual({ ...g({ metric: 'totalXp', target: 85_853_000 }), level: 70 })
+    expect(validGoal({ ...g({ metric: 'totalXp' }), level: 99 })).not.toHaveProperty('level')
+    expect(validGoal({ ...g(), level: 70 })).not.toHaveProperty('level') // only on XP goals
+  })
+
   it.each([
     ['unknown metric', { metric: 'eggsHatched' }],
     ['zero target', { target: 0 }],

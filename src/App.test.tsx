@@ -508,6 +508,22 @@ describe('App', () => {
       expect((await listGoals())[0].target).toBeCloseTo(16_093.44)
     })
 
+    it('level goal: pick Level, see its total XP, saved as an XP goal with the level', async () => {
+      await addSnapshot(t2Snapshot)
+      render(<App />)
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Goals' })).getByRole('button', { name: 'Add goal' }))
+      const form = within(goals()).getByRole('form', { name: 'Add goal' })
+      fireEvent.change(within(form).getByLabelText('Stat'), { target: { value: 'level' } })
+      fireEvent.change(within(form).getByLabelText(/^Target level/), { target: { value: '75' } })
+      expect(within(form).getByText('= 133,353,000 total XP, plus its Level-Up Research')).toBeTruthy()
+      fireEvent.change(within(form).getByLabelText('By'), { target: { value: '2030-01-01' } })
+      fireEvent.click(within(form).getByRole('button', { name: 'Add goal' }))
+      const card = await screen.findByRole('group', { name: /^Level 75 by/ })
+      // t2 is level 47 on the old curve with 139.8M XP: the XP is there, the level isn't
+      expect(card.textContent).toContain("XP reachedFinish level 75's Level-Up Research to reach it.")
+      expect((await listGoals())[0]).toMatchObject({ metric: 'totalXp', target: 133_353_000, level: 75 })
+    })
+
     it('shows only the selected trainer’s goals', async () => {
       await addSnapshot(t2Snapshot)
       await addSnapshot({ ...t2Snapshot, trainerName: 'Misty', capturedOn: '2025-07-01' })

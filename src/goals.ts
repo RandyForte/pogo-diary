@@ -2,6 +2,7 @@
 import { type SnapshotData, trainerKey } from './snapshot'
 import { type Metric, METRICS, addDays, daysBetween, intervals, isIsoDate, lifetimeRates, onePerDay } from './stats'
 import { type DistanceUnit, fromKm, parseDistance, parseNumber } from './parse'
+import { TOP_LEVEL, totalXpForLevel } from './levels'
 
 export interface GoalTarget {
   metric: Metric
@@ -9,6 +10,8 @@ export interface GoalTarget {
   target: number
   /** ISO date to reach it by (inclusive) */
   targetDate: string
+  /** Level goals: the level aimed for (metric is totalXp, target its total XP from levels.ts) */
+  level?: number
 }
 
 export type GoalPace =
@@ -20,6 +23,13 @@ export type GoalPace =
       reachedOn: string
       /** Days before the target date it was reached (negative = reached late) */
       daysEarly: number
+    }
+  | {
+      /** Level goals: the total XP is there but no screenshot shows the level yet (research tasks, or an older
+       *  screenshot levelled on the pre-October-2025 curve) */
+      status: 'xp-reached'
+      current: number
+      target: number
     }
   | {
       status: 'missed' // target date is before today and the latest snapshot is still short
@@ -61,7 +71,9 @@ export const goalPace = (snapshots: SnapshotData[], goal: GoalTarget, today: str
   const { metric, target, targetDate } = goal
   const current = latest[metric]
 
-  const first = list.find((s) => s[metric] >= target)
+  // Level goals are reached when a screenshot shows the level (XP alone isn't enough from level 71)
+  const first = goal.level ? list.find((s) => s.level >= goal.level!) : list.find((s) => s[metric] >= target)
+  if (goal.level && !first && current >= target) return { status: 'xp-reached', current, target }
   if (first) {
     return { status: 'reached', current, target, reachedOn: first.capturedOn, daysEarly: daysBetween(first.capturedOn, targetDate) }
   }
@@ -126,18 +138,22 @@ export const goalInDisplayUnit = <G extends GoalTarget>(g: G, unit: DistanceUnit
   g.metric === 'distanceKm' && unit !== 'km' ? { ...g, target: fromKm(g.target, unit) } : g
 
 export interface GoalFormValues {
-  metric: Metric
+  /** A stat, or 'level' for a level goal (stored as a total-XP goal) */
+  metric: Metric | 'level'
   target: string
   targetDate: string
 }
 export type GoalFormErrors = Partial<Record<keyof GoalFormValues, string>>
 
 /** Form values for editing a goal (distance shown in the display unit, rounded to 0.1) */
-export const goalFormFromGoal = (g: GoalTarget, unit: DistanceUnit = 'km'): GoalFormValues => ({
-  metric: g.metric,
-  target: g.metric === 'distanceKm' ? String(Math.round(fromKm(g.target, unit) * 10) / 10) : String(g.target),
-  targetDate: g.targetDate,
-})
+export const goalFormFromGoal = (g: GoalTarget, unit: DistanceUnit = 'km'): GoalFormValues =>
+  g.level
+    ? { metric: 'level', target: String(g.level), targetDate: g.targetDate }
+    : {
+        metric: g.metric,
+        target: g.metric === 'distanceKm' ? String(Math.round(fromKm(g.target, unit) * 10) / 10) : String(g.target),
+        targetDate: g.targetDate,
+      }
 
 /** Validate the goal form. The target may have thousands separators; a distance is read in `unit` and stored in km. */
 export const goalFromForm = (
@@ -145,17 +161,20 @@ export const goalFromForm = (
   unit: DistanceUnit = 'km',
 ): { data: GoalTarget; errors: null } | { data: null; errors: GoalFormErrors } => {
   const errors: GoalFormErrors = {}
-  if (!METRICS.includes(v.metric)) errors.metric = 'Pick a stat'
+  const isLevel = v.metric === 'level'
+  if (!isLevel && !METRICS.includes(v.metric as Metric)) errors.metric = 'Pick a stat'
   const t = v.target.trim()
-  const target = !t ? null : v.metric === 'distanceKm' ? parseDistance(t, unit) : parseNumber(t)
+  const parsed = !t ? null : v.metric === 'distanceKm' ? parseDistance(t, unit) : parseNumber(t)
   if (!t) errors.target = 'Required'
-  else if (target === null) errors.target = v.metric === 'distanceKm' ? 'Not a distance' : 'Not a whole number'
-  else if (target <= 0) errors.target = 'Must be more than 0'
+  else if (parsed === null) errors.target = v.metric === 'distanceKm' ? 'Not a distance' : 'Not a whole number'
+  else if (isLevel && (parsed < 2 || parsed > TOP_LEVEL)) errors.target = `Must be 2–${TOP_LEVEL}`
+  else if (parsed <= 0) errors.target = 'Must be more than 0'
   const targetDate = v.targetDate.trim()
   if (!targetDate) errors.targetDate = 'Required'
   else if (!isIsoDate(targetDate)) errors.targetDate = 'Not a valid date'
   if (Object.keys(errors).length > 0) return { data: null, errors }
-  return { data: { metric: v.metric, target: target!, targetDate }, errors: null }
+  if (isLevel) return { data: { metric: 'totalXp', target: totalXpForLevel(parsed!)!, targetDate, level: parsed! }, errors: null }
+  return { data: { metric: v.metric as Metric, target: parsed!, targetDate }, errors: null }
 }
 
 // ── 8.3 Progress since the goal was set ────────────────────────────────────

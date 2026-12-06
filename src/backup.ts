@@ -97,6 +97,9 @@ export const validGoal = (v: unknown): Goal | null => {
     target: g.target,
     targetDate: g.targetDate,
     createdOn: g.createdOn,
+    ...(g.metric === 'totalXp' && Number.isInteger(g.level) && (g.level as number) >= 2 && (g.level as number) <= 80
+      ? { level: g.level as number }
+      : {}),
   }
 }
 

@@ -14,6 +14,7 @@ import {
 } from './goals'
 import { goalCardText, metricInfo, fmtFull } from './dashboardData'
 import type { DistanceUnit } from './parse'
+import { RESEARCH_FROM_LEVEL, totalXpForLevel } from './levels'
 import { CHART } from './charts/theme'
 
 /** Meter colours: same blue ramp, fill = series blue (450), track = blue 100 (dataviz reference palette) */
@@ -184,7 +185,10 @@ function GoalForm(props: {
       </div>
     )
   const m = values.metric
-  const targetLabel = info[m].unit ? `Target (${info[m].unit})` : 'Target'
+  const isLevel = m === 'level'
+  const stat = isLevel ? 'totalXp' : m
+  const targetLabel = isLevel ? 'Target level' : info[stat].unit ? `Target (${info[stat].unit})` : 'Target'
+  const levelXp = isLevel ? totalXpForLevel(Number(values.target.trim())) : null
 
   return (
     <form onSubmit={submit} noValidate aria-label={submitLabel} style={{ display: 'grid', gap: 8 }}>
@@ -196,6 +200,7 @@ function GoalForm(props: {
               {info[metric].label}
             </option>
           ))}
+          <option value="level">Level</option>
         </select>
       </label>
       <div>
@@ -204,7 +209,7 @@ function GoalForm(props: {
           {latest && (
             <span style={{ color: '#888' }}>
               {' '}
-              (now {fmtFull(latest[m], info[m].decimals)})
+              (now {isLevel ? `level ${latest.level}, ${fmtFull(latest.totalXp)} XP` : fmtFull(latest[stat], info[stat].decimals)})
             </span>
           )}
         </label>
@@ -218,6 +223,11 @@ function GoalForm(props: {
           style={fieldStyle}
         />
         {error('target')}
+        {levelXp !== null && !errors.target && (
+          <div style={{ color: '#666', fontSize: '0.85em' }}>
+            = {fmtFull(levelXp)} total XP{Number(values.target) >= RESEARCH_FROM_LEVEL ? ', plus its Level-Up Research' : ''}
+          </div>
+        )}
       </div>
       <div>
         <label htmlFor={`${id}-date`} style={{ display: 'block', fontSize: '0.9em' }}>

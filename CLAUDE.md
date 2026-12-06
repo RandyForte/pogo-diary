@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings) is pushed, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings) and 8.5 (level goals) are pushed, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
 
 ## Working on this project
 
@@ -54,6 +54,7 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the dat
 | `snapshot.ts` | Snapshot types, form ↔ snapshot validation, `groupByTrainer`, `byCapture`, `sanityWarnings`, `suggestTrainerName` |
 | `storage.ts` | IndexedDB CRUD: snapshots in `pogo-diary` / `snapshots`, goals in `pogo-diary-goals` / `goals`, events in `pogo-diary-events` / `events` |
 | `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, `busyDays`, date helpers (`daysBetween`, `isIsoDate`, `isTime`) |
+| `levels.ts` | Level → total XP (Oct 2025 curve, cap 80; source noted in the file); used only for level goals |
 | `goals.ts` | Goal types; `goalPace` (reached / missed / needed vs current pace, projected date), `goalProgress` (since the goal was set), goal form validation |
 | `events.ts` | Game-wide events, form validation, presets; `eventComparison` (gaps mostly in events vs none) |
 | `dashboardData.ts` | Pure shaping/formatting for the dashboard and chart series |

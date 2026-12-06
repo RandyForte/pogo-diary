@@ -3,6 +3,7 @@ import { groupByTrainer, type SnapshotData } from './snapshot'
 import { type Metric, type Interval, type PerMetric, type BusyDay, METRICS, lifetimeRates, intervals, onePerDay, daysBetween, addDays } from './stats'
 import { type DistanceUnit, fromKm } from './parse'
 import type { GoalPace, GoalProgress, GoalTarget } from './goals'
+import { RESEARCH_FROM_LEVEL } from './levels'
 import { type EventData, type EventComparison, sortEvents } from './events'
 
 export const METRIC_INFO: Record<Metric, { label: string; unit: string; noun: (n: number) => string; decimals: number }> = {
@@ -169,10 +170,15 @@ export const goalCardText = (
   const info = metricInfo(unit)[goal.metric]
   const amount = (n: number) => fmtFull(n, info.decimals)
   const withUnit = (n: number) => `${amount(n)}${info.unit ? ` ${info.unit}` : ''}`
-  const title = `${info.label}: ${withUnit(goal.target)} by ${fmtDate(goal.targetDate)}`
+  const title = goal.level
+    ? `Level ${goal.level} by ${fmtDate(goal.targetDate)}`
+    : `${info.label}: ${withUnit(goal.target)} by ${fmtDate(goal.targetDate)}`
   const progressText = progress
     ? `${amount(progress.current)} of ${amount(goal.target)} ${info.noun(goal.target)} · ${Math.floor(progress.fraction * 100)}% of the way since ${fmtDate(progress.startDate)}`
     : null
+  const research =
+    goal.level && goal.level >= RESEARCH_FROM_LEVEL ? `Levels ${RESEARCH_FROM_LEVEL}–80 also need their Level-Up Research.` : null
+  const withResearch = (detail: string | null) => (research && pace.status !== 'reached' ? [detail, research].filter(Boolean).join(' ') : detail)
 
   switch (pace.status) {
     case 'reached': {
@@ -180,11 +186,21 @@ export const goalCardText = (
       const when = d > 0 ? `${plural(d, 'day')} early` : d < 0 ? `${plural(-d, 'day')} late` : 'right on the day'
       return { title, status: `Reached ${fmtDate(pace.reachedOn)} · ${when}`, detail: null, progress: progressText }
     }
+    case 'xp-reached':
+      return {
+        title,
+        status: 'XP reached',
+        detail:
+          goal.level && goal.level >= RESEARCH_FROM_LEVEL
+            ? `Finish level ${goal.level}'s Level-Up Research to reach it.`
+            : `Level ${goal.level} should show on your next screenshot.`,
+        progress: progressText,
+      }
     case 'missed':
       return {
         title,
         status: `Missed · ${withUnit(pace.shortBy)} short`,
-        detail: `The target date was ${fmtDate(goal.targetDate)}.`,
+        detail: withResearch(`The target date was ${fmtDate(goal.targetDate)}.`),
         progress: progressText,
       }
     case 'active': {
@@ -200,7 +216,7 @@ export const goalCardText = (
             : pace.daysAhead === 0
               ? 'On track · right on schedule'
               : `Behind · ${plural(-pace.daysAhead, 'day')} late at this pace`
-      return { title, status, detail: parts.join(' · '), progress: progressText }
+      return { title, status, detail: withResearch(parts.join(' · ')), progress: progressText }
     }
   }
 }

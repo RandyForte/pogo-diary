@@ -149,6 +149,16 @@ describe('goalCardText', () => {
     })
   })
 
+  it('level goals are titled by level; 71+ mention the research', () => {
+    const lvl = (level: number, target: number) =>
+      text({ ...goal, metric: 'totalXp', target, level, targetDate: '2027-01-01' }, '2026-01-12')
+    const t70 = lvl(70, 85_853_000)
+    expect(t70.title).toBe(`Level 70 by ${fmtDate('2027-01-01')}`)
+    expect(t70.progress).toMatch(/^50,100,000 of 85,853,000 XP/)
+    expect(t70.detail).not.toContain('Research')
+    expect(lvl(75, 133_353_000).detail).toMatch(/Levels 71–80 also need their Level-Up Research\.$/)
+  })
+
   it('distance goals carry the unit', () => {
     const t = text({ ...goal, metric: 'distanceKm', target: 1100 })
     expect(t.title).toBe(`Distance walked: 1,100 km by ${fmtDate('2026-02-10')}`)

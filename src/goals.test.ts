@@ -110,6 +110,22 @@ const goal = (over: Partial<GoalData> = {}): GoalData => ({
   ...over,
 })
 
+describe('goalPace for level goals', () => {
+  const lvl = (level: number, target: number) => ({ metric: 'totalXp' as const, target, targetDate: '2027-01-01', level })
+  it('reached only when a screenshot shows the level', () => {
+    const at = snap({ capturedOn: '2026-01-20', level: 46, totalXp: 50_200_000 })
+    expect(goalPace([s1, s2, at], lvl(46, 8_153_000), today)).toMatchObject({ status: 'reached', reachedOn: '2026-01-20' })
+  })
+
+  it('XP there but the level not shown (research, or an old-curve screenshot) → xp-reached', () => {
+    expect(goalPace([s1, s2], lvl(72, 50_000_000), today)).toEqual({ status: 'xp-reached', current: 50_100_000, target: 50_000_000 })
+  })
+
+  it('otherwise paced like any XP goal', () => {
+    expect(goalPace([s1, s2], lvl(73, 112_103_000), today)).toMatchObject({ status: 'active', remaining: 62_003_000 })
+  })
+})
+
 describe('goalsForTrainer', () => {
   it('matches trainer names case-insensitively, soonest target date first', () => {
     const goals = [goal({ targetDate: '2026-12-31' }), goal({ trainerName: 'Misty' }), goal({ trainerName: 'ASH ', targetDate: '2026-03-01' })]
@@ -143,6 +159,20 @@ describe('goal form', () => {
     })
     expect(goalFromForm({ metric: 'distanceKm', target: 'far', targetDate: '2026-12-31' }).errors).toEqual({ target: 'Not a distance' })
     expect(goalFromForm({ metric: 'pokemonCaught', target: '0', targetDate: '2026-12-31' }).errors).toEqual({ target: 'Must be more than 0' })
+  })
+
+  it('level goals become total-XP goals with the level kept (current XP curve)', () => {
+    expect(goalFromForm({ metric: 'level', target: '70', targetDate: '2027-06-30' })).toEqual({
+      data: { metric: 'totalXp', target: 85_853_000, targetDate: '2027-06-30', level: 70 },
+      errors: null,
+    })
+    expect(goalFromForm({ metric: 'level', target: '81', targetDate: '2027-06-30' }).errors).toEqual({ target: 'Must be 2–80' })
+    expect(goalFromForm({ metric: 'level', target: '1', targetDate: '2027-06-30' }).errors).toEqual({ target: 'Must be 2–80' })
+    expect(goalFormFromGoal({ metric: 'totalXp', target: 85_853_000, targetDate: '2027-06-30', level: 70 })).toEqual({
+      metric: 'level',
+      target: '70',
+      targetDate: '2027-06-30',
+    })
   })
 
   it('round-trips a goal through the form, distance shown in the display unit', () => {
