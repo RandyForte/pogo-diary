@@ -99,13 +99,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [~] 11.2 Draw the card on a canvas (fixed size, works in the share sheet) → download PNG / Web Share API on phones
 - [~] 11.3 Year + trainer picker; only offer years with enough snapshots
 
-## Phase 12 — Medal progress from medal screenshots
-- [ ] 12.1 Collect medal screenshot fixtures (several medals, tiers, devices) + `expected.json` per image
-- [ ] 12.2 OCR the medal name + current value; tier thresholds table (find a reliable source and note it)
-- [ ] 12.3 Confirm-and-save flow for medal readings (reuse the screenshot queue and form patterns)
-- [ ] 12.4 Medal progress + next-tier ETA using the Phase 4 rate code
-
 ## Later / ideas (unscheduled)
+- Medal progress (was Phase 12, shelved 2026-12-06): OCR the medal detail screen (name + current value), tier thresholds table, confirm-and-save, next-tier ETA. Needs medal detail screenshots, which the user finds too much effort; the medal grid has no names or numbers (see log)
 - Other game languages
 - Parse other screens (journal)
 
@@ -188,3 +183,4 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   - 11.2 Card text in `src/yearCard.ts` (`yearCardView`, pure, tested); drawing in `src/charts/drawYearCard.ts`, fixed 1080 × 1350 (4:5). Contents: trainer, "2026 in review" (or "2026 so far" while the year is going), the real date range + days + screenshot count, gains per stat with per day, × lifetime average and best month, levels from → to (up to 4 level-ups listed with dates, more summarised), and a 12-column chart of XP per day by month. Dataviz rules: one series in the series blue, text in text inks, one direct label (the best month), month table under the card ("Months as a table"). **Months with less than half their days covered are drawn in a paler step of the blue** and the note says so: with readings starting Aug 26 and the latest on Dec 5, the 4-day December estimate was the tallest bar and read as the best month. Footer: the unofficial / not-affiliated line. Share button (Web Share API with a PNG file, where the browser can share files) and Download PNG (`downloadBlob`, `download.ts`).
   - 11.3 "Year in review" card on the dashboard under the events; it follows the dashboard's trainer picker (no second trainer picker). Year picker lists only years with ≥ 30 covered days (`reviewYears`, `MIN_YEAR_DAYS`), newest first; with none, it says what's needed. `yearSummary` now also returns `daysInYear`.
   - Test setup: `HTMLCanvasElement.prototype.getContext` returns null (jsdom has no 2D canvas); the section then skips drawing.
+- 2026-12-06 — Phase 12 shelved (user's call). The user's medal screenshots are the Medals grid (3 overlapping screens): icons, tier ring colours and progress bars, no text. From the grid only a tier tally (by ring colour; no bar = maxed) and rough bar fill could be read: no medal names (would mean matching the game's icon art) and no values, so no next-tier ETA, plus the overlapping screens would need stitching. Detail screens (tap a medal) have the text but are too much effort to collect. Moved to Later / ideas; the grid screenshots (IMG_2014–2016) stay local, unused.
