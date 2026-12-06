@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useEffect, type DragEvent } from 'react'
 import { recognizeScreenshot, type OcrResult } from './ocr'
 import { extractFields } from './extract'
+import { fillFromLevels } from './levels'
 import { type Snapshot, type SnapshotData, formFromFields, formFromSnapshot, todayIso, suggestTrainerName } from './snapshot'
 import { type PhotoDate, photoDate, photoDateHint } from './photoDate'
 import { autoSaveCheck } from './autoSave'
@@ -96,10 +97,15 @@ function AppMain() {
 
   /** The screenshot being confirmed is always the first in the queue */
   const current = queue[0] ?? null
-  const fields = useMemo(
-    () => (current?.result ? extractFields(current.result.words, { dateOrder: settings.dateFormat }) : null),
-    [current?.result, settings.dateFormat],
+  // What was read, plus a level / XP worked out from the level table when the screenshot doesn't show it
+  const filledFields = useMemo(
+    () =>
+      current?.result
+        ? fillFromLevels(extractFields(current.result.words, { dateOrder: settings.dateFormat }), current.taken?.date ?? todayIso())
+        : null,
+    [current?.result, current?.taken, settings.dateFormat],
   )
+  const fields = filledFields?.fields ?? null
   // Worked out once per screenshot (not on every save), so the form's initial values stay put
   const nameSuggestion = useMemo(
     () => (fields ? suggestTrainerName(fields.trainerName, snapshots) : null),
@@ -458,6 +464,11 @@ function AppMain() {
                     hints={{
                       capturedOn: photoDateHint(current.taken),
                       ...(current.taken?.time ? { capturedTime: photoDateHint(current.taken) } : {}),
+                      ...(filledFields?.filled.includes('level') ? { level: 'worked out from the XP' } : {}),
+                      ...(filledFields?.filled.includes('levelXp')
+                        ? { levelXpCurrent: 'worked out from level and total XP' }
+                        : {}),
+                      ...(filledFields?.filled.includes('totalXp') ? { totalXp: 'worked out from level and XP bar' } : {}),
                       ...(nameSuggestion?.reason === 'saved-trainer'
                         ? { trainerName: 'not read from the screenshot; your saved trainer' }
                         : nameSuggestion?.reason === 'matched-saved'

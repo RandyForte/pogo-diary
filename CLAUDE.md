@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings) and 8.5 (level goals) are pushed, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings), 8.5 (level goals) and 10e (fill hidden level / XP) are pushed, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
 
 ## Working on this project
 
@@ -40,7 +40,7 @@ Vite 4 + React 18 + TypeScript · Tesseract.js 7 · uPlot · IndexedDB via idb-k
 
 ## Code map (`src/`)
 
-Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the date) → confirm form → `storage.ts` → `stats.ts` → dashboard.
+Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the date, `fillFromLevels` for hidden values) → confirm form → `storage.ts` → `stats.ts` → dashboard.
 
 | File | Role |
 |---|---|
@@ -54,7 +54,7 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the dat
 | `snapshot.ts` | Snapshot types, form ↔ snapshot validation, `groupByTrainer`, `byCapture`, `sanityWarnings`, `suggestTrainerName` |
 | `storage.ts` | IndexedDB CRUD: snapshots in `pogo-diary` / `snapshots`, goals in `pogo-diary-goals` / `goals`, events in `pogo-diary-events` / `events` |
 | `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, `busyDays`, date helpers (`daysBetween`, `isIsoDate`, `isTime`) |
-| `levels.ts` | Level → total XP (Oct 2025 curve, cap 80; source noted in the file); used only for level goals |
+| `levels.ts` | Level → total XP (Oct 2025 curve, cap 80; source noted in the file); level goals, and `fillFromLevels` (hidden level / XP bar / total XP, captures from 2025-10-15 only) |
 | `goals.ts` | Goal types; `goalPace` (reached / missed / needed vs current pace, projected date), `goalProgress` (since the goal was set), goal form validation |
 | `events.ts` | Game-wide events, form validation, presets; `eventComparison` (gaps mostly in events vs none) |
 | `dashboardData.ts` | Pure shaping/formatting for the dashboard and chart series |
@@ -99,7 +99,7 @@ precache list and a content-hash version). `public/manifest.webmanifest` uses re
 ## Testing
 
 - `fixtures/<name>.(png|jpg)` + `.expected.json` (true values) + `.ocr.json` (saved OCR words).
-  `fixtures.test.ts` runs `extractFields` on every `.ocr.json` and fails if an image is missing either JSON.
+  `fixtures.test.ts` runs `extractFields` + `fillFromLevels` on every `.ocr.json` and fails if an image is missing either JSON.
   After adding a fixture: write its `expected.json`, run `npm run dump-ocr`, run the tests.
 - `test-setup.ts` provides `fake-indexeddb`, Testing Library cleanup (needed because vitest globals are off),
   a recording uPlot stand-in (jsdom has no canvas or matchMedia), a `ResizeObserver` stub, and an in-memory

@@ -184,10 +184,12 @@ export const extractFields = (words: OcrWord[], opts: ExtractOptions = {}): Extr
     stats[key] = label ? readValue(words, label, (t) => spec.parse(t, opts)) : null
   }
   const level = findLevel(words)
+  // Number scrolled off the top but the "LEVEL" caption and the XP bar still showing: read the bar anyway
+  const caption = level?.caption ?? words.find((w) => w.text === 'LEVEL')
   return {
     trainerName: findTrainerName(words),
     level: level?.level ?? null,
-    levelXp: level ? readLevelXp(words, level.caption) : null,
+    levelXp: caption ? readLevelXp(words, caption) : null,
     ...(stats as Pick<ExtractedFields, StatKey>),
   }
 }
