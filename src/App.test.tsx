@@ -52,6 +52,8 @@ const runOcr = async (container: HTMLElement) => {
 describe('App', () => {
   beforeEach(async () => {
     localStorage.clear()
+    // Most tests walk through the confirm form; the auto-save tests turn it back on
+    localStorage.setItem('pogo-diary-settings', JSON.stringify({ autoSave: false }))
     await clearSnapshots()
     await clearGoals()
     await clearEvents()
@@ -102,6 +104,58 @@ describe('App', () => {
       await saveAndCheck('2025-07-01', 'Saved snapshot for Lilyp101 on 2025-07-01 at 09:00. 1 more screenshot to check.')
       await saveAndCheck('2025-07-20', 'Saved snapshot for Lilyp101 on 2025-07-20 at 09:00.')
       await waitFor(async () => expect((await listSnapshots()).map((s) => s.capturedOn).sort()).toEqual(['2025-07-01', '2025-07-20']))
+    })
+  })
+
+  describe('auto-save (10d)', () => {
+    const autoSaveOn = () => localStorage.setItem('pogo-diary-settings', JSON.stringify({ autoSave: true }))
+
+    it('a clean reading saves without the form; Undo removes it', async () => {
+      autoSaveOn()
+      const { container } = render(<App />)
+      pickFile(container, [png('Screenshot_20250720-081000.png')])
+      const banner = await screen.findByRole('status', { name: 'Saved automatically' })
+      expect(banner.textContent).toContain('Lilyp101 · 2025-07-20 08:10')
+      expect(screen.queryByRole('region', { name: 'Confirm snapshot' })).toBeNull()
+      expect(await listSnapshots()).toHaveLength(1)
+
+      fireEvent.click(within(banner).getByRole('button', { name: 'Undo auto-saved snapshot from 2025-07-20 08:10' }))
+      await waitFor(async () => expect(await listSnapshots()).toEqual([]))
+      expect(screen.queryByRole('status', { name: 'Saved automatically' })).toBeNull()
+    })
+
+    it('Edit opens the saved snapshot in the edit form', async () => {
+      autoSaveOn()
+      const { container } = render(<App />)
+      pickFile(container, [png('Screenshot_20250720-081000.png')])
+      const banner = await screen.findByRole('status', { name: 'Saved automatically' })
+      fireEvent.click(within(banner).getByRole('button', { name: /^Edit auto-saved/ }))
+      const edit = await screen.findByRole('region', { name: 'Edit snapshot' })
+      expect((within(edit).getByLabelText(/^Time/) as HTMLInputElement).value).toBe('08:10')
+    })
+
+    it('anything unusual waits for a check, saying why; clean ones in the same batch still save', async () => {
+      await addSnapshot({ ...t2Snapshot, capturedOn: '2025-07-13', capturedTime: '09:00' })
+      autoSaveOn()
+      const { container } = render(<App />)
+      await screen.findByRole('region', { name: 'Snapshots for Lilyp101' })
+      // Same day and time as the saved one → duplicate warning; the second is clean
+      pickFile(container, [png('Screenshot_20250713-090000.png'), png('Screenshot_20250720-090000.png')])
+      const note = await screen.findByRole('note', { name: 'Why it needs a check' })
+      expect(note.textContent).toContain('There is already a snapshot for Lilyp101 on 2025-07-13 at 09:00.')
+      fireEvent.click(within(screen.getByRole('region', { name: 'Confirm snapshot' })).getByRole('button', { name: 'Skip' }))
+      const banner = await screen.findByRole('status', { name: 'Saved automatically' })
+      expect(banner.textContent).toContain('2025-07-20 09:00')
+      expect((await listSnapshots()).map((s) => s.capturedOn).sort()).toEqual(['2025-07-13', '2025-07-20'])
+    })
+
+    it('can be turned off in settings', async () => {
+      autoSaveOn()
+      const { container } = render(<App />)
+      fireEvent.click(screen.getByLabelText(/Save screenshots automatically/))
+      await runOcr(container)
+      expect(screen.queryByRole('note', { name: 'Why it needs a check' })).toBeNull()
+      expect(await listSnapshots()).toEqual([])
     })
   })
 

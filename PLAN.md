@@ -76,18 +76,21 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] 9.4 Weekly reminder as a downloadable calendar event (.ics, repeats weekly, day/time picked by the user). Browsers can't reliably schedule notifications without a server, so a calendar reminder is the dependable local option
 
 ## Phase 10 — Event tags
-- [~] 10.1 Events (name, start date, end date) + add / edit / delete; a few presets to fill in (Community Day, GO Fest, Spotlight Hour)
-- [~] 10.2 Event ranges shaded and labelled on the charts
-- [~] 10.3 `eventComparison()` (pure) + tests: per-day rate during events vs other weeks. Rates are averaged per gap between uploads, so only count gaps mostly inside an event, and suggest uploading at an event's start and end
-- [~] 10.4 Events in export/import
+- [x] 10.1 Events (name, start date, end date) + add / edit / delete; a few presets to fill in (Community Day, GO Fest, Spotlight Hour)
+- [x] 10.2 Event ranges shaded and labelled on the charts
+- [x] 10.3 `eventComparison()` (pure) + tests: per-day rate during events vs other weeks. Rates are averaged per gap between uploads, so only count gaps mostly inside an event, and suggest uploading at an event's start and end
+- [x] 10.4 Events in export/import
 
 ## Phase 10b — Captured-on date from the screenshot (added 2026-12-05, user request)
-- [~] 10b.1 `photoDate()` (pure) + tests: date the screenshot was taken from its metadata (JPEG EXIF, PNG eXIf / XMP), else from the file name (Android, Mac, Windows, camera-style names), else the file's modified date if it's before today; reject dates before Pokémon GO's release or in the future. Pre-fill "captured on" with it and say where it came from, so old screenshots land on the right day
+- [x] 10b.1 `photoDate()` (pure) + tests: date the screenshot was taken from its metadata (JPEG EXIF, PNG eXIf / XMP), else from the file name (Android, Mac, Windows, camera-style names), else the file's modified date if it's before today; reject dates before Pokémon GO's release or in the future. Pre-fill "captured on" with it and say where it came from, so old screenshots land on the right day
 
 ## Phase 10c — Busy days and trainer name (added 2026-12-05, user request)
-- [~] 10c.1 Trainer name defaults to a saved trainer: OCR found none → the most recently updated trainer; OCR's name matches a saved one ignoring case, or is one OCR slip away → the saved spelling. Saved names offered as suggestions in the name field
-- [~] 10c.2 Capture time (optional HH:MM) read like the date (metadata, file name, file date) and editable beside "captured on"; stored on the snapshot; the same-day duplicate warning only fires for the same time (or no time)
-- [~] 10c.3 Busy days: for each day with 2+ uploads, first vs last upload of the day: gains and per-hour rates. Charts and per-day rates stay one point per day (the latest reading)
+- [x] 10c.1 Trainer name defaults to a saved trainer: OCR found none → the most recently updated trainer; OCR's name matches a saved one ignoring case, or is one OCR slip away → the saved spelling. Saved names offered as suggestions in the name field
+- [x] 10c.2 Capture time (optional HH:MM) read like the date (metadata, file name, file date) and editable beside "captured on"; stored on the snapshot; the same-day duplicate warning only fires for the same time (or no time)
+- [x] 10c.3 Busy days: for each day with 2+ uploads, first vs last upload of the day: gains and per-hour rates. Charts and per-day rates stay one point per day (the latest reading)
+
+## Phase 10d — Save clean readings automatically (added 2026-12-05, user request)
+- [~] 10d.1 `autoSaveCheck()` (pure) + tests: a screenshot saves without the confirm form when every required value parsed, there are no sanity warnings, the date isn't from the file's date, and the name matches a saved trainer (or it's the first trainer). Otherwise the form shows with the reasons. "Saved automatically" banner with Undo / Edit per snapshot; setting to turn it off (on by default)
 
 ## Phase 11 — Year in review card
 - [ ] 11.1 `yearSummary()` (pure) + tests: totals gained in a year from the snapshots nearest Jan 1 and Dec 31 (show the actual date range used), best month, level-ups, per-day averages
@@ -173,3 +176,5 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   - 10c.2 Optional `capturedTime` (HH:MM, local) on snapshots: absent rather than null when unknown, so older snapshots and backups are unchanged (no backup version bump; `validSnapshot` keeps it when valid). `photoDate` now returns a time too: EXIF/XMP time, file-name time (Android `-101530`, Mac ` at 10.15.30` incl. AM/PM, Windows ` 101530`, MIUI `-10-15-30`, no-separator `20250720101530`), or the file's modified time. Time field beside "captured on" (no orange "missing" border). Same-day duplicate warning only when either has no time or the times match ("… Add the time to keep both."). Saved list shows the time and sorts by date then time (`byCapture`).
   - 10c.3 `busyDays` (stats.ts): days with 2+ uploads, newest first; within a day readings ordered by total XP (only goes up, so it works without times), ties by time; per-hour rates when both ends have a time. "Busy days: first vs last upload of the day" card after "Since last upload": the 3 most recent, the rest under a disclosure. Charts and per-day rates still use one reading per day (`onePerDay`, most XP).
 - 2026-12-05 — Phases 10, 10b, 10c pushed to the live site before confirmation, at the user's request (easier to test on the phone with real photos; single-user tool). Still `[~]` until confirmed.
+- 2026-12-05 — User confirmed on the phone: the new-version banner + reload works (9.2), and Phases 10, 10b, 10c work.
+- 2026-12-05 — 10d.1 (user request; pushed for a phone check): `src/autoSave.ts` `autoSaveCheck` (pure, tested) runs the same checks the form would show, with distances kept in km (no display rounding). Saves without the form when: every required value parses; no sanity warnings; the date isn't from the file's own date; the name matches a saved trainer (any name is fine for the first trainer). A name that wasn't read only passes with a single saved trainer to default to. Otherwise the confirm form shows "Not saved automatically:" with the reasons. Auto-saved snapshots are listed in a "Saved automatically" banner with Edit (scrolls to the edit form) and Undo, cleared when the next batch is added. Setting "Save screenshots automatically when everything reads cleanly" (on by default, also for settings saved before it existed). Chrome check: clean t2 copy saved by itself; t1 (another player's account, name hidden by the iOS Game Mode banner) stopped with "went down" / "start date differs" warnings.

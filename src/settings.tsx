@@ -7,9 +7,11 @@ export interface Settings {
   dateFormat: 'auto' | Exclude<DateOrder, 'YMD'>
   /** Display unit; data is always stored in km */
   distanceUnit: DistanceUnit
+  /** Save screenshots that read cleanly without showing the confirm form */
+  autoSave: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { dateFormat: 'auto', distanceUnit: 'km' }
+export const DEFAULT_SETTINGS: Settings = { dateFormat: 'auto', distanceUnit: 'km', autoSave: true }
 const KEY = 'pogo-diary-settings'
 
 /** Read settings, ignoring anything unknown or malformed */
@@ -19,6 +21,7 @@ export const loadSettings = (storage: Pick<Storage, 'getItem'> = localStorage): 
     return {
       dateFormat: ['auto', 'MDY', 'DMY'].includes(raw.dateFormat as string) ? raw.dateFormat! : DEFAULT_SETTINGS.dateFormat,
       distanceUnit: raw.distanceUnit === 'mi' ? 'mi' : DEFAULT_SETTINGS.distanceUnit,
+      autoSave: typeof raw.autoSave === 'boolean' ? raw.autoSave : DEFAULT_SETTINGS.autoSave,
     }
   } catch {
     return DEFAULT_SETTINGS

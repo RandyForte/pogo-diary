@@ -97,6 +97,14 @@ export function DataPanel({ snapshots, goals, events, onDataChanged }: Props) {
           </div>
         </label>
         <label>
+          <input type="checkbox" checked={settings.autoSave} onChange={(e) => update({ autoSave: e.target.checked })} /> Save
+          screenshots automatically when everything reads cleanly
+          <div style={{ color: '#666', fontSize: '0.85em' }}>
+            Otherwise each one waits for you to check it. Anything unusual (a new name, a total going down, a date from
+            the file) always asks first.
+          </div>
+        </label>
+        <label>
           Distance unit{' '}
           <select value={settings.distanceUnit} onChange={(e) => update({ distanceUnit: e.target.value as Settings['distanceUnit'] })}>
             <option value="km">Kilometres (km)</option>

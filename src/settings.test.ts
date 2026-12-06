@@ -13,13 +13,19 @@ describe('settings storage', () => {
 
   it('round-trips', () => {
     const s = mem()
-    saveSettings({ dateFormat: 'DMY', distanceUnit: 'mi' }, s)
-    expect(loadSettings(s)).toEqual({ dateFormat: 'DMY', distanceUnit: 'mi' })
+    saveSettings({ dateFormat: 'DMY', distanceUnit: 'mi', autoSave: false }, s)
+    expect(loadSettings(s)).toEqual({ dateFormat: 'DMY', distanceUnit: 'mi', autoSave: false })
+  })
+
+  it('auto-save is on by default, including for settings saved before it existed', () => {
+    const s = mem()
+    s.setItem('pogo-diary-settings', '{"dateFormat":"DMY","distanceUnit":"km"}')
+    expect(loadSettings(s).autoSave).toBe(true)
   })
 
   it('ignores malformed or unknown values', () => {
     const s = mem()
-    s.setItem('pogo-diary-settings', '{"dateFormat":"YMD","distanceUnit":"furlongs"}')
+    s.setItem('pogo-diary-settings', '{"dateFormat":"YMD","distanceUnit":"furlongs","autoSave":"yes"}')
     expect(loadSettings(s)).toEqual(DEFAULT_SETTINGS)
     s.setItem('pogo-diary-settings', 'not json')
     expect(loadSettings(s)).toEqual(DEFAULT_SETTINGS)

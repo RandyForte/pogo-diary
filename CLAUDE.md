@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10 (event tags), 10b (date from the screenshot) and 10c (busy days, capture time, trainer name default) are built, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings) is pushed, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
 
 ## Working on this project
 
@@ -14,7 +14,8 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 - Status markers: `[ ]` todo · `[~]` built but not confirmed · `[x]` done. For anything visible (UI, charts, deploy),
   mark `[~]` and ask the user to check it in the browser; only mark `[x]` after they confirm. Pure logic with tests
   can go straight to `[x]`.
-- Commit after each confirmed step or phase. Pushing to `main` deploys the live site.
+- Commit after each confirmed step or phase. Pushing to `main` deploys the live site. The user is the only user and
+  prefers visible work pushed early so they can test on their phone; keep it `[~]` until they confirm.
 - If a plan step turns out to be a bad idea, change course and log why (e.g. 4.4 uses the on-screen XP bar instead
   of a level XP table).
 - Don't add anything that logs into the game or talks to its servers (Terms of Service).
@@ -47,6 +48,7 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the dat
 | `ocr.ts` | One reused Tesseract worker, sparse-text mode (PSM 11), self-hosted assets; `recognizeScreenshot()` |
 | `ocrUtils.ts` | `flattenWords` (Tesseract blocks → `{text, confidence, bbox}`), browser image/canvas helpers |
 | `photoDate.ts` | Capture date + time from image metadata (EXIF/XMP), file name, or file date; hint text for the form |
+| `autoSave.ts` | `autoSaveCheck`: save a reading without the form only if it's clean (parsed, no warnings, known name, trusted date) |
 | `parse.ts` | `parseNumber` / `parseDistance` / `parseDate`, return null instead of guessing; `fromKm` |
 | `extract.ts` | `extractFields(words)`: fuzzy label match → value right of it on the same row; level, XP bar, trainer name |
 | `snapshot.ts` | Snapshot types, form ↔ snapshot validation, `groupByTrainer`, `byCapture`, `sanityWarnings`, `suggestTrainerName` |
@@ -101,6 +103,7 @@ precache list and a content-hash version). `public/manifest.webmanifest` uses re
 - `test-setup.ts` provides `fake-indexeddb`, Testing Library cleanup (needed because vitest globals are off),
   a recording uPlot stand-in (jsdom has no canvas or matchMedia), a `ResizeObserver` stub, and an in-memory
   `localStorage` (Node 25's experimental global one shadows jsdom's).
+- App tests turn auto-save off in `beforeEach` (settings in localStorage) so they see the confirm form; the 10d tests turn it on.
 - App tests mock `tesseract.js` to return t2's saved OCR words, and stub `loadImageData` / `toCanvas`.
 - Testing Library's accessible names can differ from `textContent` around inline elements in jsdom; match headings
   with a whitespace-tolerant regex.

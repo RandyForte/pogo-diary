@@ -3,6 +3,7 @@ import { recognizeScreenshot, type OcrResult } from './ocr'
 import { extractFields } from './extract'
 import { type Snapshot, type SnapshotData, formFromFields, formFromSnapshot, todayIso, suggestTrainerName } from './snapshot'
 import { type PhotoDate, photoDate, photoDateHint } from './photoDate'
+import { autoSaveCheck } from './autoSave'
 import {
   listSnapshots,
   addSnapshot,
@@ -37,6 +38,8 @@ interface QueueItem {
   result?: OcrResult
   /** When the screenshot was taken (metadata / file name / file date); null = not found, use today */
   taken: PhotoDate | null
+  /** Why it wasn't saved automatically (shown above the confirm form); set once checked */
+  needsCheck?: string[]
 }
 
 let nextId = 0
@@ -84,6 +87,9 @@ function AppMain() {
   const [events, setEvents] = useState<GameEvent[]>([])
   /** Set when a new version has been downloaded: calling it switches over and reloads */
   const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null)
+  /** Snapshots saved without the form since the last batch of screenshots was added (for Undo / Edit) */
+  const [autoSaved, setAutoSaved] = useState<Snapshot[]>([])
+  const autoChecked = useRef(new Set<string>())
   const [editingId, setEditingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const editing = snapshots.find((s) => s.id === editingId) ?? null
@@ -144,6 +150,7 @@ function AppMain() {
     }
     setError(null)
     setNotice(null)
+    setAutoSaved([])
     try {
       const items = await Promise.all(
         images.map(
@@ -211,6 +218,39 @@ function AppMain() {
   }, [queue])
 
   const dropCurrent = () => setQueue((q) => q.slice(1))
+
+  // 10d: save a cleanly read screenshot straight away; otherwise keep the form, with the reasons
+  useEffect(() => {
+    if (!current || current.status !== 'ready' || !fields || !nameSuggestion || autoChecked.current.has(current.id)) return
+    autoChecked.current.add(current.id)
+    if (!settings.autoSave) return
+    const check = autoSaveCheck({ fields, taken: current.taken, name: nameSuggestion, saved: snapshots, today: todayIso() })
+    if (!check.ok) {
+      setQueue((q) => q.map((i) => (i.id === current.id ? { ...i, needsCheck: check.reasons } : i)))
+      return
+    }
+    addSnapshot(check.data)
+      .then((saved) => {
+        setSnapshots((list) => [...list, saved])
+        setAutoSaved((list) => [...list, saved])
+        setNotice(null)
+        setQueue((q) => q.filter((i) => i.id !== current.id))
+      })
+      .catch((err) => {
+        console.error('Auto-saving snapshot failed:', err)
+        setQueue((q) => q.map((i) => (i.id === current.id ? { ...i, needsCheck: ['Could not save it automatically.'] } : i)))
+      })
+  }, [current, fields, nameSuggestion, snapshots, settings.autoSave])
+
+  const undoAutoSave = async (id: string) => {
+    await remove(id)
+    setAutoSaved((list) => list.filter((s) => s.id !== id))
+  }
+
+  // Bring the edit form into view (it lives in the saved list, further down)
+  useEffect(() => {
+    if (editingId) document.getElementById('edit-snapshot')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }, [editingId])
   const remaining = queue.length - 1
   const moreText = remaining > 0 ? ` ${remaining} more ${remaining === 1 ? 'screenshot' : 'screenshots'} to check.` : ''
 
@@ -342,6 +382,30 @@ function AppMain() {
         </div>
       )}
 
+      {autoSaved.length > 0 && (
+        <div role="status" aria-label="Saved automatically" className="banner banner-ok" style={{ textAlign: 'left' }}>
+          <strong>Saved automatically</strong> (everything read cleanly):
+          <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>
+            {autoSaved.map((s) => {
+              const when = `${s.capturedOn}${s.capturedTime ? ` ${s.capturedTime}` : ''}`
+              return (
+                <li key={s.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', marginTop: 4 }}>
+                  <span style={{ flex: '1 1 160px' }}>
+                    {s.trainerName} · {when}
+                  </span>
+                  <button type="button" onClick={() => setEditingId(s.id)} aria-label={`Edit auto-saved snapshot from ${when}`}>
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => void undoAutoSave(s.id)} aria-label={`Undo auto-saved snapshot from ${when}`}>
+                    Undo
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="banner banner-error">
           {error}
@@ -375,6 +439,16 @@ function AppMain() {
               {fields && (
                 <section aria-label="Confirm snapshot">
                   <h3 style={{ marginTop: 0 }}>Check the values, then save</h3>
+                  {current.needsCheck && (
+                    <div role="note" aria-label="Why it needs a check" className="banner banner-info" style={{ textAlign: 'left', margin: '0 0 10px' }}>
+                      Not saved automatically:
+                      <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                        {current.needsCheck.map((r) => (
+                          <li key={r}>{r}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <SnapshotForm
                     key={`${current.id}-${settings.distanceUnit}`}
                     initial={{
@@ -434,7 +508,7 @@ function AppMain() {
         <h2>Saved snapshots</h2>
         {editing && (
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
-            <section aria-label="Edit snapshot" style={{ width: "min(100%, 420px)" }}>
+            <section id="edit-snapshot" aria-label="Edit snapshot" style={{ width: "min(100%, 420px)" }}>
               <h3>Edit snapshot</h3>
               <SnapshotForm
                 key={`${editing.id}-${settings.distanceUnit}`}
