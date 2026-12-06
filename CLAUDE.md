@@ -117,3 +117,5 @@ precache list and a content-hash version). `public/manifest.webmanifest` uses re
 - Known leftovers: Dependabot flags Vite 4 / esbuild (dev server only, not the deployed site; the fix is a major
   Vite upgrade). `actions/deploy-pages@v4` targets deprecated Node 20.
 - `fixtures/t2–t5` are public Reddit screenshots (t2/t5 show trainer names); the user chose to publish them.
+- `fixtures/IMG_*` are the user's own screenshots, gitignored and kept local (their choice). The fixture tests run them
+  locally; CI only has t1–t5.

@@ -36,3 +36,6 @@ yarn-error.log
 
 # copied from node_modules by scripts/copy-tesseract-assets.mjs
 /public/tesseract
+
+# The user's own screenshots (and their OCR / expected JSON): local-only test fixtures, kept out of the public repo
+fixtures/IMG_*
