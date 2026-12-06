@@ -1,6 +1,6 @@
-// Save generated text as a file (backups, calendar reminders): object URL + a temporary <a download>.
-export const downloadFile = (text: string, fileName: string, type: string) => {
-  const url = URL.createObjectURL(new Blob([text], { type }))
+// Save generated content as a file (backups, calendar reminders, the year card): object URL + a temporary <a download>.
+export const downloadBlob = (blob: Blob, fileName: string) => {
+  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = fileName
@@ -9,3 +9,5 @@ export const downloadFile = (text: string, fileName: string, type: string) => {
   a.remove()
   URL.revokeObjectURL(url)
 }
+
+export const downloadFile = (text: string, fileName: string, type: string) => downloadBlob(new Blob([text], { type }), fileName)

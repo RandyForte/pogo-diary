@@ -45,3 +45,6 @@ if (typeof globalThis.localStorage?.clear !== 'function') {
   }
   Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
 }
+
+// jsdom has no 2D canvas and logs "not implemented" for getContext: say there's none (the year card skips drawing)
+HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext']

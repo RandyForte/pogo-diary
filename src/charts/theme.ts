@@ -7,6 +7,8 @@ export const CHART = {
   seriesWash: 'rgba(37, 125, 224, 0.10)',
   /** Neutral wash for the de-emphasised (slowest) period */
   neutralWash: 'rgba(102, 102, 102, 0.10)',
+  /** Lighter step of the series blue: marks with thinner data (a month mostly not covered by screenshots) */
+  seriesPale: '#a8cdf5',
   textPrimary: '#191919',
   textSecondary: '#666666',
   grid: '#e7e7e7',

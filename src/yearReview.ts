@@ -35,6 +35,8 @@ export interface YearSummary<S extends SnapshotData = SnapshotData> {
   end: S
   /** Days between the two readings */
   days: number
+  /** Days of the year itself between the two readings (365/366 = the whole year) */
+  daysInYear: number
   /** start − Jan 1, in days: 0 = exact, positive = the first days of the year are missing, negative = starts early */
   startOffsetDays: number
   /** end − Jan 1 of next year, in days: 0 = exact, negative = the last days of the year are missing */
@@ -144,6 +146,7 @@ export const yearSummary = <S extends SnapshotData>(snapshots: S[], year: number
     start,
     end,
     days,
+    daysInYear: daysBetween(start.capturedOn > yearStart ? start.capturedOn : yearStart, end.capturedOn < nextYearStart ? end.capturedOn : nextYearStart),
     startOffsetDays: daysBetween(yearStart, start.capturedOn),
     endOffsetDays: daysBetween(nextYearStart, end.capturedOn),
     readings: used.length,
@@ -155,4 +158,17 @@ export const yearSummary = <S extends SnapshotData>(snapshots: S[], year: number
     months,
     bestMonth,
   }
+}
+
+/** A year is offered for review when its readings cover at least this many of its days */
+export const MIN_YEAR_DAYS = 30
+
+/** Years with enough readings for a review (at least MIN_YEAR_DAYS of the year covered), newest first */
+export const reviewYears = (snapshots: SnapshotData[]): number[] => {
+  const years = new Set(snapshots.map((s) => Number(s.capturedOn.slice(0, 4))))
+  return [...years]
+    .flatMap((y) => [y - 1, y]) // a reading in early January can close the year before
+    .filter((y, i, all) => all.indexOf(y) === i)
+    .filter((y) => (yearSummary(snapshots, y)?.daysInYear ?? 0) >= MIN_YEAR_DAYS)
+    .sort((a, b) => b - a)
 }

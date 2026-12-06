@@ -120,4 +120,33 @@ describe('Dashboard', () => {
     render(<Dashboard snapshots={ash} />)
     expect(screen.queryByRole('group', { name: 'Busy days' })).toBeNull()
   })
+
+  it('11 year in review: needs 30 days of a year', () => {
+    render(<Dashboard snapshots={ash} />) // Jan 1–11 only
+    const section = screen.getByRole('region', { name: 'Year in review' })
+    expect(section.textContent).toContain('at least 30 days')
+    expect(within(section).queryByRole('img')).toBeNull()
+  })
+
+  it('11 year in review: card for the newest year, year picker, table of months', () => {
+    const years = [
+      snap({ capturedOn: '2025-03-01', totalXp: 40_000_000, pokemonCaught: 8_000 }),
+      snap({ capturedOn: '2025-12-30', totalXp: 49_000_000, pokemonCaught: 9_900 }),
+      ...ash,
+      snap({ capturedOn: '2026-03-01', distanceKm: 1100, pokemonCaught: 11_500, pokestopsVisited: 5_500, totalXp: 55_000_000, level: 46 }),
+    ]
+    render(<Dashboard snapshots={years} />)
+    const section = screen.getByRole('region', { name: 'Year in review' })
+    const card = within(section).getByRole('img')
+    expect(card.getAttribute('aria-label')).toContain('2026')
+    expect(card.getAttribute('aria-label')).toContain('Level 45 → 46')
+    expect(within(section).getByRole('button', { name: 'Download PNG' })).toBeTruthy()
+    const picker = within(section).getByLabelText('Year') as HTMLSelectElement
+    expect([...picker.options].map((o) => o.value)).toEqual(['2026', '2025'])
+    fireEvent.change(picker, { target: { value: '2025' } })
+    expect(within(section).getByRole('img').getAttribute('aria-label')).toContain('2025 in review')
+    const rows = within(section).getAllByRole('row')
+    expect(rows.length).toBeGreaterThan(1)
+    expect(rows[1].textContent).toContain(fmtDate('2025-03-01', { month: 'long' }))
+  })
 })

@@ -4,6 +4,7 @@ import { type Goal, type GoalData, goalsForTrainer } from './goals'
 import { GoalsSection } from './GoalsSection'
 import type { GameEvent, EventData } from './events'
 import { EventsSection } from './EventsSection'
+import { YearReviewSection } from './YearReviewSection'
 import { METRICS, intervals, onePerDay, levelEta, busyDays, type LevelEta } from './stats'
 import { busyDayView, uploadNudge, trainersByRecency, statTiles, sinceLastUpload, METRIC_INFO, inDisplayUnit, fmtDate, fmtFull, fmtCompact } from './dashboardData'
 import { useSettings } from './settings'
@@ -163,6 +164,8 @@ export function Dashboard({ snapshots, goals = [], onSaveGoal, onDeleteGoal, eve
       {onSaveEvent && onDeleteEvent && (
         <EventsSection events={events} snapshots={list} unit={unit} onSave={onSaveEvent} onDelete={onDeleteEvent} />
       )}
+
+      <YearReviewSection snapshots={list} unit={unit} today={todayIso()} />
 
       <p style={{ color: CHART.textSecondary, fontSize: '0.85em', textAlign: 'left' }}>
         Rates are averaged over each gap between uploads: the game only shows totals, so a week between screenshots

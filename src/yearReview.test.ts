@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SnapshotData } from './snapshot'
-import { yearSummary } from './yearReview'
+import { yearSummary, reviewYears } from './yearReview'
 
 const base: SnapshotData = {
   trainerName: 'Ash',
@@ -33,6 +33,7 @@ describe('yearSummary', () => {
     expect(y.start.capturedOn).toBe('2026-01-01')
     expect(y.end.capturedOn).toBe('2027-01-01')
     expect(y.days).toBe(365)
+    expect(y.daysInYear).toBe(365)
     expect(y.startOffsetDays).toBe(0)
     expect(y.endOffsetDays).toBe(0)
     expect(y.readings).toBe(3)
@@ -50,6 +51,7 @@ describe('yearSummary', () => {
     expect(y.end.capturedOn).toBe('2027-01-03')
     expect(y.startOffsetDays).toBe(-3)
     expect(y.endOffsetDays).toBe(2)
+    expect(y.daysInYear).toBe(365) // the days outside the year don't count here
     expect(y.readings).toBe(4)
   })
 
@@ -70,6 +72,7 @@ describe('yearSummary', () => {
     expect(y.start.capturedOn).toBe('2026-08-02')
     expect(y.end.capturedOn).toBe('2026-12-05')
     expect(y.endOffsetDays).toBe(-27)
+    expect(y.daysInYear).toBe(125)
   })
 
   it('is null without two different days in or near the year', () => {
@@ -139,5 +142,15 @@ describe('yearSummary', () => {
     const y = yearSummary([steady('2026-05-20'), steady('2026-06-05')], 2026)!
     expect(y.months.map((m) => m.coveredDays)).toEqual([12, 4])
     expect(y.bestMonth.pokemonCaught).toBeNull()
+  })
+
+  it('reviewYears offers years with at least 30 covered days, newest first', () => {
+    expect(reviewYears([])).toEqual([])
+    // 2025: Nov 1 → Jan 5 covers 61 days of 2025; 2026: Jan 5 → Jan 20 is only 15
+    expect(reviewYears([steady('2025-11-01'), steady('2026-01-05'), steady('2026-01-20')])).toEqual([2025])
+    expect(reviewYears([steady('2025-11-01'), steady('2026-01-05'), steady('2026-03-01')])).toEqual([2026, 2025])
+    // a reading on Jan 3 can close the year before, though no reading falls in it… but one reading alone can't
+    expect(reviewYears([steady('2026-01-03')])).toEqual([])
+    expect(reviewYears([steady('2025-12-01'), steady('2025-12-20')])).toEqual([])
   })
 })

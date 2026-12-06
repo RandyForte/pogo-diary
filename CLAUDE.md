@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10e and 8.5 are done; Phase 11 (year in review) is in progress (11.1 done), then 12 (medals).
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10e and 8.5 are done; Phase 11 (year in review): 11.1 done, 11.2–11.3 pushed and waiting for the user's check; then 12 (medals).
 
 ## Working on this project
 
@@ -56,13 +56,14 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the dat
 | `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, `busyDays`, date helpers (`daysBetween`, `isIsoDate`, `isTime`) |
 | `levels.ts` | Level → total XP (Oct 2025 curve, cap 80; source noted in the file); level goals, and `fillFromLevels` (hidden level / XP bar / total XP, captures from 2025-10-15 only) |
 | `goals.ts` | Goal types; `goalPace` (reached / missed / needed vs current pace, projected date), `goalProgress` (since the goal was set), goal form validation |
-| `yearReview.ts` | `yearSummary`: a year's gains between the readings nearest its edges, level-ups, months (gaps spread evenly), best month |
+| `yearReview.ts` | `yearSummary`: a year's gains between the readings nearest its edges, level-ups, months (gaps spread evenly), best month; `reviewYears` |
+| `yearCard.ts`, `charts/drawYearCard.ts`, `YearReviewSection.tsx` | Year card text (pure) → 1080×1350 canvas → dashboard section with year picker, Share / Download PNG |
 | `events.ts` | Game-wide events, form validation, presets; `eventComparison` (gaps mostly in events vs none) |
 | `dashboardData.ts` | Pure shaping/formatting for the dashboard and chart series |
 | `backup.ts` | Export JSON (`{app, version: 3, exportedAt, snapshots, goals, events}`; v1–2 still read), validate + merge on import |
 | `serviceWorker.ts` | Registers `sw.js` (production only); new-version-waiting → banner → skip waiting → reload |
 | `reminder.ts` | Weekly reminder `.ics` (RRULE, floating local time, RFC 5545 escaping/folding) |
-| `download.ts` | Save generated text as a file |
+| `download.ts` | Save generated text or a Blob as a file |
 | `settings.tsx` | Date format + distance unit in localStorage, React context |
 | `App.tsx` | Screenshot queue (multi-pick, paste, drag-drop), review/confirm, layout, footer |
 | `Dashboard.tsx`, `charts/` | Tiles, since-last card, next level, goals, one `MetricCard` per metric (uPlot) |
@@ -103,7 +104,7 @@ precache list and a content-hash version). `public/manifest.webmanifest` uses re
   `fixtures.test.ts` runs `extractFields` + `fillFromLevels` on every `.ocr.json` and fails if an image is missing either JSON.
   After adding a fixture: write its `expected.json`, run `npm run dump-ocr`, run the tests.
 - `test-setup.ts` provides `fake-indexeddb`, Testing Library cleanup (needed because vitest globals are off),
-  a recording uPlot stand-in (jsdom has no canvas or matchMedia), a `ResizeObserver` stub, and an in-memory
+  a recording uPlot stand-in (jsdom has no canvas or matchMedia), a `ResizeObserver` stub, a null `canvas.getContext`, and an in-memory
   `localStorage` (Node 25's experimental global one shadows jsdom's).
 - App tests turn auto-save off in `beforeEach` (settings in localStorage) so they see the confirm form; the 10d tests turn it on.
 - App tests mock `tesseract.js` to return t2's saved OCR words, and stub `loadImageData` / `toCanvas`.
