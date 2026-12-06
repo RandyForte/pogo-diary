@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings), 8.5 (level goals) and 10e (fill hidden level / XP) are pushed, waiting for the user's check; Phases 11–12 (year in review, medals) are next.
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings), 8.5 (level goals) and 10e (fill hidden level / XP) are pushed, waiting for the user's check; Phase 11 (year in review) is in progress (11.1 done), then 12 (medals).
 
 ## Working on this project
 
@@ -56,6 +56,7 @@ Pipeline: screenshot → `ocr.ts` → `extract.ts` (+ `photoDate.ts` for the dat
 | `stats.ts` | `lifetimeRates`, `intervals`, `bestWorst`, `levelEta`, `busyDays`, date helpers (`daysBetween`, `isIsoDate`, `isTime`) |
 | `levels.ts` | Level → total XP (Oct 2025 curve, cap 80; source noted in the file); level goals, and `fillFromLevels` (hidden level / XP bar / total XP, captures from 2025-10-15 only) |
 | `goals.ts` | Goal types; `goalPace` (reached / missed / needed vs current pace, projected date), `goalProgress` (since the goal was set), goal form validation |
+| `yearReview.ts` | `yearSummary`: a year's gains between the readings nearest its edges, level-ups, months (gaps spread evenly), best month |
 | `events.ts` | Game-wide events, form validation, presets; `eventComparison` (gaps mostly in events vs none) |
 | `dashboardData.ts` | Pure shaping/formatting for the dashboard and chart series |
 | `backup.ts` | Export JSON (`{app, version: 3, exportedAt, snapshots, goals, events}`; v1–2 still read), validate + merge on import |
