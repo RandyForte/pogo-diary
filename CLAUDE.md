@@ -5,7 +5,7 @@ rates, change between uploads, charts). No backend; data stays on the device. Un
 
 - Live: https://randyforte.github.io/pogo-diary/ (GitHub Pages, deployed on every push to `main`)
 - Repo: https://github.com/RandyForte/pogo-diary (public)
-- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10c are done; 10d (auto-save clean readings), 8.5 (level goals) and 10e (fill hidden level / XP) are pushed, waiting for the user's check; Phase 11 (year in review) is in progress (11.1 done), then 12 (medals).
+- Roadmap: `PLAN.md`. Phases 0–9 are done; Phases 10–10e and 8.5 are done; Phase 11 (year in review) is in progress (11.1 done), then 12 (medals).
 
 ## Working on this project
 
