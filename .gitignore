@@ -39,3 +39,5 @@ yarn-error.log
 
 # The user's own screenshots (and their OCR / expected JSON): local-only test fixtures, kept out of the public repo
 fixtures/IMG_*
+# The user's medal grid screenshots (shelved Phase 12): local only, not test fixtures
+fixtures/medal-grid/
